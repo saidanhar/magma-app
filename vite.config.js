@@ -5,13 +5,11 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
+    port: 5173,
     proxy: {
-      // saat development, panggilan ke /magma diteruskan ke server MAGMA
-      // supaya tidak kena masalah CORS
-      '/magma': {
-        target: 'https://vsi.esdm.go.id',
+      '/api': {
+        target: 'http://localhost:4000',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/magma/, '/data'),
       },
     },
   },
