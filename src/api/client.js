@@ -1,6 +1,11 @@
+import { buildSigapSafetyFallback, resolveFallback } from '../data/fallbackData'
+
 export const API_BASE = (import.meta.env.VITE_API_BASE || '/api').replace(/\/+$/, '')
 
 export const WMS_URL = `${API_BASE}/public/geohazard/map-layer/wms`
+
+const FORCE_DUMMY = import.meta.env.VITE_USE_DUMMY === 'true'
+let backendDownUntil = 0
 
 function buildQuery(params = {}) {
   const qs = new URLSearchParams()
@@ -22,36 +27,69 @@ export class ApiUnavailableError extends Error {
 }
 
 async function fetchJson(path, params, options = {}) {
-  const res = await fetch(`${API_BASE}${path}${buildQuery(params)}`, {
-    ...options,
-    headers: {
-      Accept: 'application/json',
-      'X-Sigap-Ui': '1',
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(options.headers || {}),
-    },
-  })
+  const tryFallback = () => {
+    const fb = resolveFallback(path, params, options)
+    if (fb !== null && fb !== undefined) {
+      return { data: fb, fetchedAt: new Date().toISOString(), isFallback: true }
+    }
+    return null
+  }
 
-  const lastUpdatedHeader = res.headers.get('X-Magma-Last-Updated')
-  const text = await res.text()
-  let payload
+  if (FORCE_DUMMY || Date.now() < backendDownUntil) {
+    const fbRes = tryFallback()
+    if (fbRes) return fbRes
+  }
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 2800)
+
   try {
-    payload = text ? JSON.parse(text) : null
-  } catch {
-    payload = { message: text }
-  }
-
-  if (!res.ok || payload?.available === false) {
-    throw new ApiUnavailableError('Data tidak tersedia', {
-      status: res.status,
-      lastUpdatedAt: payload?.lastUpdatedAt || lastUpdatedHeader || null,
-      reason: payload?.reason || payload?.message || null,
+    const res = await fetch(`${API_BASE}${path}${buildQuery(params)}`, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/json',
+        'X-Sigap-Ui': '1',
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.headers || {}),
+      },
     })
-  }
+    clearTimeout(timer)
 
-  return {
-    data: payload,
-    fetchedAt: lastUpdatedHeader || null,
+    const lastUpdatedHeader = res.headers.get('X-Magma-Last-Updated')
+    const text = await res.text()
+    let payload
+    try {
+      payload = text ? JSON.parse(text) : null
+    } catch {
+      payload = null
+    }
+
+    if (!res.ok || !payload || payload?.available === false) {
+      if (res.status >= 500 || !payload) {
+        backendDownUntil = Date.now() + 30000
+      }
+      const fbRes = tryFallback()
+      if (fbRes) return fbRes
+
+      throw new ApiUnavailableError('Data tidak tersedia', {
+        status: res.status,
+        lastUpdatedAt: payload?.lastUpdatedAt || lastUpdatedHeader || null,
+        reason: payload?.reason || payload?.message || null,
+      })
+    }
+
+    return {
+      data: payload,
+      fetchedAt: lastUpdatedHeader || null,
+    }
+  } catch (err) {
+    clearTimeout(timer)
+    backendDownUntil = Date.now() + 30000
+    const fbRes = tryFallback()
+    if (fbRes) return fbRes
+    if (err instanceof ApiUnavailableError) throw err
+    throw new ApiUnavailableError('Data tidak tersedia', { reason: err?.message })
   }
 }
 
@@ -63,14 +101,35 @@ async function getData(path, params) {
 // =========================================================
 // SIGAP Aggregated, BMKG, & System Endpoints
 // =========================================================
-export const getSigapSafety = (lat, lng) => getData('/system/sigap/safety', { lat, lng })
-export const getMapVolcanoes = () => getData('/system/map/volcanoes')
+export const getSigapSafety = async (lat, lng) => {
+  const res = await getData('/system/sigap/safety', { lat, lng })
+  const fb = buildSigapSafetyFallback(lat, lng)
+  return {
+    ...res,
+    location: res?.location?.available && res?.location?.data ? res.location : fb.location,
+    volcanoList: res?.volcanoList?.available && res?.volcanoList?.nearest ? res.volcanoList : fb.volcanoList,
+    bmkg: res?.bmkg?.available && res?.bmkg?.latest ? res.bmkg : fb.bmkg,
+  }
+}
+
+export const getMapVolcanoes = async () => {
+  const res = await getData('/system/map/volcanoes')
+  if (!res?.available || !Array.isArray(res?.volcanoes) || res.volcanoes.length === 0) {
+    return resolveFallback('/system/map/volcanoes')
+  }
+  return res
+}
+
 export const getHistory = () => getData('/system/history')
 export const recordLocationHistory = (payload) =>
   fetchJson('/system/history/location', {}, { method: 'POST', body: JSON.stringify(payload) }).then((r) => r.data)
 export const clearLocationHistory = () =>
   fetchJson('/system/history/location', {}, { method: 'DELETE' }).then((r) => r.data)
-export const getBmkgEarthquakes = () => getData('/system/bmkg/gempa')
+export const getBmkgEarthquakes = async () => {
+  const res = await getData('/system/bmkg/gempa')
+  if (!res?.available || !res?.latest) return resolveFallback('/system/bmkg/gempa')
+  return res
+}
 export const getSystemStatus = () => getData('/system/status')
 
 export const getWatchlist = () => getData('/system/watchlist')
@@ -93,7 +152,7 @@ export const triggerNotificationCheck = () =>
   fetchJson('/system/notifications/check-now', {}, { method: 'POST' }).then((r) => r.data)
 
 // =========================================================
-// 1. Status & Informasi (Postman Collection)
+// 1. Status & Informasi
 // =========================================================
 export const getPressReleases = (params) => getData('/v2/press-release', params)
 export const getPressReleaseDetail = (route) => getData(`/v2/press-release/${encodeURIComponent(route)}`)

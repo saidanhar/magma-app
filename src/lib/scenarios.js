@@ -1,0 +1,175 @@
+export const DEFAULT_USER_COORDS = {
+  lat: -7.664,
+  lng: 110.422,
+  label: 'Pakem, Sleman (Lereng Selatan Merapi)',
+}
+
+export const DEMO_SCENARIOS = {
+  live: {
+    id: 'live',
+    label: 'Data Live / Standar',
+    short: 'Live',
+    badgeClass: 'bg-slate-800 text-white',
+    description: 'Menggunakan posisi GPS / titik pilihan Anda beserta data PVMBG, BMKG, dan arah angin Open-Meteo.',
+  },
+  normal: {
+    id: 'normal',
+    label: 'Skenario Normal (Hijau)',
+    short: 'Normal · 20 km',
+    badgeClass: 'bg-emerald-600 text-white',
+    description: 'Jarak 20 km dari Gunung Merapi, Status Level I (Normal), angin tenang menjauhi permukiman.',
+    coords: {
+      lat: -7.721,
+      lng: 110.446,
+      label: 'Simulasi: Sleman Tengah (20 km dari Merapi)',
+    },
+    kab_kota: 'Kab. Sleman',
+    provinsi: 'DI Yogyakarta',
+    volcanoOverride: {
+      ga_code: 'MER',
+      ga_nama_gapi: 'Merapi',
+      ga_status: 1,
+      ga_lat_gapi: -7.542,
+      ga_lon_gapi: 110.446,
+      ga_kab_gapi: 'Sleman',
+      ga_prov_gapi: 'DI Yogyakarta',
+      ga_elev_gapi: 2968,
+      distanceKm: 20.0,
+      radiusKm: 3,
+      vonaColor: 'GREEN',
+    },
+    windOverride: {
+      windFromDeg: 220, // wind from SW -> plume goes NE (away from user in South)
+      windSpeedKmh: 10,
+      source: 'Simulasi Demo Juri',
+    },
+  },
+  waspada: {
+    id: 'waspada',
+    label: 'Skenario Waspada Abu (Kuning)',
+    short: 'Waspada Abu · 9 km',
+    badgeClass: 'bg-amber-500 text-slate-950',
+    description: 'Jarak 9 km dari Gunung Marapi, Status Level II (Waspada), arah angin membawa hujan abu tepat ke arah pengguna.',
+    coords: {
+      lat: -0.442,
+      lng: 100.419,
+      label: 'Simulasi: Batipuh / Padang Panjang (9 km dari Marapi)',
+    },
+    kab_kota: 'Kab. Tanah Datar',
+    provinsi: 'Sumatera Barat',
+    volcanoOverride: {
+      ga_code: 'MAR',
+      ga_nama_gapi: 'Marapi',
+      ga_status: 2,
+      ga_lat_gapi: -0.381,
+      ga_lon_gapi: 100.473,
+      ga_kab_gapi: 'Agam & Tanah Datar',
+      ga_prov_gapi: 'Sumatera Barat',
+      ga_elev_gapi: 2891,
+      distanceKm: 9.0,
+      radiusKm: 4.5,
+      vonaColor: 'YELLOW',
+    },
+    windOverride: {
+      windFromDeg: 42, // wind from NE -> plume goes SW (222 deg), directly over user at Batipuh!
+      windSpeedKmh: 24,
+      source: 'Simulasi Demo Juri',
+    },
+  },
+  kritis: {
+    id: 'kritis',
+    label: 'Skenario Erupsi Kritis (Merah)',
+    short: 'Erupsi Kritis · 4 km',
+    badgeClass: 'bg-rose-600 text-white',
+    description: 'Jarak 4 km dari Gunung Marapi, Status Level IV (Awas). Memicu sirine lembut, suara panduan lansia, Radar Keluarga bahaya, dan tombol Lapor Aman + Panggil SAR.',
+    coords: {
+      lat: -0.355,
+      lng: 100.448,
+      label: 'Simulasi Darurat: Sungai Pua, Lereng Barat Laut Marapi (4 km)',
+    },
+    kab_kota: 'Kab. Agam',
+    provinsi: 'Sumatera Barat',
+    volcanoOverride: {
+      ga_code: 'MAR',
+      ga_nama_gapi: 'Marapi',
+      ga_status: 4,
+      ga_lat_gapi: -0.381,
+      ga_lon_gapi: 100.473,
+      ga_kab_gapi: 'Agam & Tanah Datar',
+      ga_prov_gapi: 'Sumatera Barat',
+      ga_elev_gapi: 2891,
+      distanceKm: 4.0,
+      radiusKm: 6.5,
+      vonaColor: 'RED',
+    },
+    windOverride: {
+      windFromDeg: 142, // wind from SE -> plume goes NW (322 deg), straight across user (4 km) & Rumah Ibu in Bukittinggi!
+      windSpeedKmh: 34,
+      source: 'Simulasi Demo Juri',
+    },
+  },
+}
+
+export const FAMILY_PRESETS = [
+  {
+    name: 'Rumah Ibu (Bukittinggi / Kaki Marapi)',
+    relation: 'Orang Tua',
+    lat: -0.338,
+    lng: 100.442,
+    kab: 'Kab. Agam, Sumatera Barat',
+    phone: '',
+  },
+  {
+    name: 'Rumah Kakek (Pakem / Lereng Merapi)',
+    relation: 'Kakek / Nenek',
+    lat: -7.664,
+    lng: 110.422,
+    kab: 'Kab. Sleman, DI Yogyakarta',
+    phone: '',
+  },
+  {
+    name: 'Rumah Nenek (Candipuro / Lereng Semeru)',
+    relation: 'Kakek / Nenek',
+    lat: -8.144,
+    lng: 113.063,
+    kab: 'Kab. Lumajang, Jawa Timur',
+    phone: '',
+  },
+  {
+    name: 'Rumah Paman (Wulanggitang / Lewotobi)',
+    relation: 'Keluarga',
+    lat: -8.498,
+    lng: 122.714,
+    kab: 'Kab. Flores Timur, NTT',
+    phone: '',
+  },
+  {
+    name: 'Rumah Kakak (Karangasem / Agung)',
+    relation: 'Keluarga',
+    lat: -8.423,
+    lng: 115.426,
+    kab: 'Kab. Karangasem, Bali',
+    phone: '',
+  },
+]
+
+export const DEFAULT_FAMILY_MEMBERS = [
+  {
+    id: 'fam-ibu-marapi',
+    name: 'Rumah Ibu (Sungai Pua — Marapi)',
+    relation: 'Orang Tua',
+    lat: -0.338,
+    lng: 100.442,
+    phone: '',
+    isSample: true,
+  },
+  {
+    id: 'fam-kakek-merapi',
+    name: 'Rumah Kakek (Pakem — Merapi)',
+    relation: 'Lansia',
+    lat: -7.664,
+    lng: 110.422,
+    phone: '',
+    isSample: true,
+  },
+]

@@ -1,3 +1,4 @@
+import { resolveCapFallback } from '../data/fallbackData'
 import { API_BASE } from './client'
 
 export function parseCapXml(xmlText) {
@@ -51,7 +52,6 @@ export function parseAtomFeedXml(xmlText) {
     const id = text(entry, 'id')
     const linkEl = entry.getElementsByTagName('link')[0]
     const href = linkEl?.getAttribute('href') || ''
-    // urn:magma:ven:{uuid} or urn:magma:vona:{noticeNumber}
     const parts = id.split(':')
     const kind = parts[2] || (href.includes('/ven/') ? 'ven' : 'vona')
     const refId = parts[3] || href.split('/').pop()
@@ -74,28 +74,36 @@ export function parseAtomFeedXml(xmlText) {
   }
 }
 
-async function fetchXml(path) {
-  const res = await fetch(`${API_BASE}${path}`)
-  if (!res.ok) throw new Error(`Gagal memuat XML CAP (kode ${res.status})`)
-  return res.text()
+async function fetchXmlOrFallback(path, parser) {
+  if (import.meta.env.VITE_USE_DUMMY === 'true') {
+    return resolveCapFallback(path)
+  }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 2800)
+  try {
+    const res = await fetch(`${API_BASE}${path}`, { signal: controller.signal })
+    clearTimeout(timer)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const xml = await res.text()
+    return parser(xml)
+  } catch {
+    clearTimeout(timer)
+    return resolveCapFallback(path)
+  }
 }
 
 export async function getCapFeed() {
-  const xml = await fetchXml('/public/cap/feed')
-  return parseAtomFeedXml(xml)
+  return fetchXmlOrFallback('/public/cap/feed', parseAtomFeedXml)
 }
 
 export async function getCapVonaByVolcano(smithsonianId) {
-  const xml = await fetchXml(`/public/cap/vona/latest/${encodeURIComponent(smithsonianId)}`)
-  return parseCapXml(xml)
+  return fetchXmlOrFallback(`/public/cap/vona/latest/${encodeURIComponent(smithsonianId)}`, parseCapXml)
 }
 
 export async function getCapVonaByNotice(noticeNumber) {
-  const xml = await fetchXml(`/public/cap/vona/${encodeURIComponent(noticeNumber)}`)
-  return parseCapXml(xml)
+  return fetchXmlOrFallback(`/public/cap/vona/${encodeURIComponent(noticeNumber)}`, parseCapXml)
 }
 
 export async function getCapVenByUuid(uuid) {
-  const xml = await fetchXml(`/public/cap/ven/${encodeURIComponent(uuid)}`)
-  return parseCapXml(xml)
+  return fetchXmlOrFallback(`/public/cap/ven/${encodeURIComponent(uuid)}`, parseCapXml)
 }

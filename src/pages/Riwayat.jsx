@@ -1,35 +1,31 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Activity,
-  Bell,
+  CheckCircle2,
   Clock,
+  Copy,
+  ExternalLink,
   History,
   MapPin,
-  Mountain,
-  Radio,
+  MessageCircle,
+  ShieldAlert,
   Trash2,
-  Waves,
 } from 'lucide-react'
 import { clearLocationHistory, getHistory } from '../api/client'
-import { getCapVenByUuid, getCapVonaByNotice } from '../api/cap'
 import { useAsync } from '../hooks/useAsync'
-import { formatDateTime } from '../lib/levels'
-import { DataUnavailable, EmptyState, Loading, Modal } from '../components/Status'
+import { useSigap } from '../context/useSigap'
+import { LEVELS, formatDateTime } from '../lib/levels'
+import { EmptyState, Loading } from '../components/Status'
 
 const TABS = [
-  { id: 'lokasi', label: 'Cek Lokasi Saya', icon: MapPin },
-  { id: 'gunung', label: 'Letusan & VONA (PVMBG)', icon: Mountain },
-  { id: 'gempa', label: 'Gempa Bumi (BMKG)', icon: Activity },
-  { id: 'notifikasi', label: 'Notifikasi Terdeteksi', icon: Bell },
+  { id: 'lapor', label: 'Riwayat Lapor Aman Saya', icon: MessageCircle },
+  { id: 'lokasi', label: 'Riwayat Cek Lokasi GPS', icon: MapPin },
 ]
 
 export default function Riwayat() {
-  const [tab, setTab] = useState('lokasi')
-  const [capFilter, setCapFilter] = useState('semua')
-  const [capSearch, setCapSearch] = useState('')
-  const [capModal, setCapModal] = useState(null)
-  const [capError, setCapError] = useState(null)
+  const { safeReports, clearSafeReports } = useSigap()
+  const [tab, setTab] = useState('lapor')
+  const [copiedId, setCopiedId] = useState(null)
 
   const hist = useAsync(getHistory, [])
 
@@ -38,42 +34,30 @@ export default function Riwayat() {
     hist.reload()
   }
 
-  const handleOpenCap = async (entry) => {
-    setCapError(null)
+  const handleCopyReport = async (rep) => {
     try {
-      const data =
-        entry.kind === 'ven' ? await getCapVenByUuid(entry.refId) : await getCapVonaByNotice(entry.refId)
-      setCapModal(data)
-    } catch (err) {
-      setCapError(err)
+      await navigator.clipboard.writeText(rep.message)
+      setCopiedId(rep.id)
+      setTimeout(() => setCopiedId(null), 2000)
+    } catch {
+      // ignore
     }
   }
 
   const locList = hist.data?.locationHistory || []
-  const notifList = hist.data?.notificationHistory || []
-  const capFeed = hist.data?.capFeed
-  const bmkg = hist.data?.bmkg
-
-  const filteredCap = (capFeed?.entries || []).filter((e) => {
-    if (capFilter !== 'semua' && e.kind !== capFilter) return false
-    if (capSearch && !e.title.toLowerCase().includes(capSearch.toLowerCase())) return false
-    return true
-  })
-
-  const bmkgCombined = [...(bmkg?.felt || []), ...(bmkg?.strong || [])]
 
   return (
     <div className="space-y-6">
       <div>
-        <span className="inline-flex items-center gap-2 rounded-full bg-sky-100 px-3.5 py-1 text-xs font-extrabold text-sky-900">
+        <span className="inline-flex items-center gap-2 rounded-full bg-emerald-100 px-3.5 py-1 text-xs font-extrabold text-emerald-900">
           <History className="h-4 w-4" />
-          <span>Riwayat Aktivitas &amp; Kejadian</span>
+          <span>Log Kesiapsiagaan Lokal (Offline-Ready)</span>
         </span>
         <h1 className="mt-3 text-2xl font-extrabold text-slate-900 sm:text-3xl">
-          Riwayat Pemeriksaan &amp; Bencana Geologi
+          Riwayat Lapor Aman Saya
         </h1>
         <p className="mt-1 text-base text-slate-600">
-          Lihat riwayat lokasi yang pernah Anda periksa, catatan letusan &amp; VONA terbaru PVMBG, serta riwayat gempa BMKG.
+          Setiap kali Anda mengirim kabar <b>Lapor Aman via WhatsApp</b> atau menyalin pesan koordinat darurat, catatannya otomatis tersimpan di perangkat ini.
         </p>
       </div>
 
@@ -81,6 +65,7 @@ export default function Riwayat() {
       <div className="flex gap-2 overflow-x-auto pb-1">
         {TABS.map((t) => {
           const Icon = t.icon
+          const count = t.id === 'lapor' ? safeReports.length : locList.length
           return (
             <button
               key={t.id}
@@ -93,23 +78,149 @@ export default function Riwayat() {
             >
               <Icon className="h-4 w-4 shrink-0" />
               <span>{t.label}</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs ${
+                  tab === t.id ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                {count}
+              </span>
             </button>
           )
         })}
       </div>
 
-      {hist.loading ? (
-        <Loading text="Memuat riwayat..." />
-      ) : hist.error ? (
-        <DataUnavailable title="Riwayat tidak tersedia" error={hist.error} onRetry={hist.reload} />
-      ) : (
-        <>
-          {/* TAB 1: Riwayat Cek Lokasi Saya */}
-          {tab === 'lokasi' && (
-            <div className="space-y-4">
+      {/* TAB 1: Riwayat Lapor Aman Saya */}
+      {tab === 'lapor' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-bold text-slate-700">
+              Total laporan aman tersimpan: {safeReports.length}
+            </p>
+            {safeReports.length > 0 && (
+              <button
+                onClick={clearSafeReports}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>Bersihkan Log Lapor Aman</span>
+              </button>
+            )}
+          </div>
+
+          {safeReports.length === 0 ? (
+            <EmptyState
+              icon={MessageCircle}
+              title="Belum ada riwayat Lapor Aman"
+              description="Tekan tombol 'Lapor Aman via WhatsApp' atau 'Salin Pesan + Link Maps' di Beranda atau Peta untuk mencatat laporan keselamatan Anda di sini."
+            />
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {safeReports.map((rep) => {
+                const lvl = LEVELS[Number(rep.level)] || LEVELS[1]
+                const isEmerg = Number(rep.level) >= 3 || String(rep.statusLabel).includes('DARURAT')
+                const mapsLink =
+                  Number.isFinite(rep.lat) && Number.isFinite(rep.lng)
+                    ? `https://maps.google.com/?q=${rep.lat.toFixed(5)},${rep.lng.toFixed(5)}`
+                    : null
+
+                return (
+                  <div
+                    key={rep.id}
+                    className={`flex flex-col justify-between rounded-2xl border-2 bg-white p-5 shadow-xs ${
+                      isEmerg ? 'border-rose-300' : 'border-emerald-200'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
+                            isEmerg ? 'bg-rose-100 text-rose-900' : 'bg-emerald-100 text-emerald-900'
+                          }`}
+                        >
+                          {isEmerg ? <ShieldAlert className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                          <span>{rep.statusLabel}</span>
+                        </span>
+
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+                          <Clock className="h-3.5 w-3.5" />
+                          <span>{formatDateTime(rep.timestamp)}</span>
+                        </span>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <span className="rounded-lg bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
+                          Via {rep.actionType}
+                        </span>
+                        <span className={`rounded-lg border px-2.5 py-0.5 text-xs font-bold ${lvl.badge}`}>
+                          G. {rep.volcanoName} · {lvl.label}
+                        </span>
+                        {rep.distanceKm !== null && (
+                          <span className="text-xs font-bold text-slate-700">
+                            Jarak kawah: {rep.distanceKm} km
+                          </span>
+                        )}
+                      </div>
+
+                      {rep.region && (
+                        <p className="mt-2 text-sm font-extrabold text-slate-900">{rep.region}</p>
+                      )}
+                      <p className="mt-0.5 font-mono text-xs text-slate-500">
+                        Koordinat: {rep.lat}, {rep.lng}
+                      </p>
+
+                      {rep.message && (
+                        <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+                          {rep.message}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                      {mapsLink && (
+                        <a
+                          href={mapsLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-sky-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-600"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>Buka Google Maps</span>
+                        </a>
+                      )}
+                      <button
+                        onClick={() => handleCopyReport(rep)}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>{copiedId === rep.id ? 'Tersalin!' : 'Salin Ulang'}</span>
+                      </button>
+                      <Link
+                        to={`/peta?lat=${rep.lat}&lng=${rep.lng}`}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                      >
+                        <MapPin className="h-3.5 w-3.5" />
+                        <span>Lihat di Peta</span>
+                      </Link>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: Riwayat Cek Lokasi GPS */}
+      {tab === 'lokasi' && (
+        <div className="space-y-4">
+          {hist.loading ? (
+            <Loading text="Memuat riwayat lokasi..." />
+          ) : (
+            <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm font-bold text-slate-700">
-                  Total pemeriksaan tersimpan: {locList.length}
+                  Total pemeriksaan GPS tersimpan: {locList.length}
                 </p>
                 {locList.length > 0 && (
                   <button
@@ -125,8 +236,8 @@ export default function Riwayat() {
               {locList.length === 0 ? (
                 <EmptyState
                   icon={MapPin}
-                  title="Belum ada riwayat cek lokasi"
-                  description="Setiap kali Anda mengecek lokasi di Beranda atau Peta, riwayatnya otomatis tersimpan di sini."
+                  title="Belum ada riwayat cek lokasi GPS"
+                  description="Setiap kali Anda mengecek koordinat via GPS di Beranda atau mengetuk titik di Peta, riwayatnya otomatis tersimpan di sini."
                 />
               ) : (
                 <div className="grid gap-3 md:grid-cols-2">
@@ -152,9 +263,6 @@ export default function Riwayat() {
                           <b>Gunung Api:</b>{' '}
                           {item.volcanoName ? `${item.volcanoName} (KRB ${item.krb})` : 'Di luar zona KRB'}
                         </p>
-                        <p><b>Gerakan Tanah:</b> {item.groundMovement || 'Di luar zona'}</p>
-                        <p><b>Gempa Bumi:</b> {item.earthquake || 'Di luar zona'}</p>
-                        <p><b>Tsunami:</b> {item.tsunami ? 'Dalam zona rawan' : 'Di luar zona'}</p>
                       </div>
 
                       <Link
@@ -168,148 +276,10 @@ export default function Riwayat() {
                   ))}
                 </div>
               )}
-            </div>
+            </>
           )}
-
-          {/* TAB 2: Riwayat Letusan & VONA PVMBG (CAP Feed) */}
-          {tab === 'gunung' && (
-            <div className="space-y-4">
-              {!capFeed?.available ? (
-                <DataUnavailable
-                  title="Riwayat Peringatan PVMBG: Data tidak tersedia"
-                  lastUpdatedAt={capFeed?.lastUpdatedAt}
-                  onRetry={hist.reload}
-                />
-              ) : (
-                <>
-                  <div className="flex flex-wrap gap-2">
-                    <input
-                      value={capSearch}
-                      onChange={(e) => setCapSearch(e.target.value)}
-                      placeholder="Cari nama gunung (mis. Ibu, Semeru, Lewotobi)..."
-                      className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm"
-                    />
-                    <select
-                      value={capFilter}
-                      onChange={(e) => setCapFilter(e.target.value)}
-                      className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold"
-                    >
-                      <option value="semua">Semua Jenis ({capFeed.entries.length})</option>
-                      <option value="ven">Letusan (VEN)</option>
-                      <option value="vona">Penerbangan (VONA)</option>
-                    </select>
-                  </div>
-
-                  {capError && <DataUnavailable title="Detail CAP tidak tersedia" error={capError} />}
-
-                  <div className="space-y-3">
-                    {filteredCap.map((entry) => (
-                      <div key={entry.id} className="rounded-2xl border border-slate-200 bg-white p-5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="rounded-lg bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-bold uppercase text-slate-700">
-                            {entry.kind === 'ven' ? 'Letusan (VEN)' : 'Penerbangan (VONA)'}
-                          </span>
-                          <span className="font-mono text-xs text-slate-500">{entry.updated}</span>
-                        </div>
-                        <h3 className="mt-2 text-base font-extrabold text-slate-900">{entry.title}</h3>
-                        <p className="mt-1 text-sm text-slate-600">{entry.summary}</p>
-                        <button
-                          onClick={() => handleOpenCap(entry)}
-                          className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
-                        >
-                          <Radio className="h-3.5 w-3.5 text-sky-700" />
-                          <span>Lihat Detail CAP Resmi</span>
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {/* TAB 3: Riwayat Gempa Bumi BMKG */}
-          {tab === 'gempa' && (
-            <div className="space-y-4">
-              {!bmkg?.available ? (
-                <DataUnavailable
-                  title="Riwayat Gempa BMKG: Data tidak tersedia"
-                  lastUpdatedAt={bmkg?.lastUpdatedAt}
-                  onRetry={hist.reload}
-                />
-              ) : (
-                <>
-                  <p className="text-xs font-bold text-slate-600">
-                    Sumber: {bmkg.source} · Diperbarui: {formatDateTime(bmkg.fetchedAt)}
-                  </p>
-                  <div className="space-y-3">
-                    {bmkgCombined.map((g, i) => (
-                      <div key={`${g.DateTime}-${i}`} className="rounded-2xl border border-slate-200 bg-white p-5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 rounded-lg bg-sky-100 px-2.5 py-1 text-xs font-extrabold text-sky-900">
-                            <Waves className="h-3.5 w-3.5" />
-                            <span>M {g.Magnitude} · Kedalaman {g.Kedalaman}</span>
-                          </span>
-                          <span className="text-xs font-bold text-slate-500">
-                            {g.Tanggal}, {g.Jam}
-                          </span>
-                        </div>
-                        <p className="mt-2 text-base font-extrabold text-slate-900">{g.Wilayah}</p>
-                        <p className="mt-1 text-sm font-semibold text-sky-900">
-                          Potensi (BMKG): {g.Potensi || g.Dirasakan || '-'}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {/* TAB 4: Riwayat Notifikasi Terdeteksi */}
-          {tab === 'notifikasi' && (
-            <div className="space-y-3">
-              {notifList.length === 0 ? (
-                <EmptyState
-                  icon={Bell}
-                  title="Belum ada riwayat notifikasi"
-                  description="Buka menu Notifikasi di pojok kanan atas untuk memeriksa pembaruan sekarang."
-                />
-              ) : (
-                notifList.map((ev) => (
-                  <div key={ev.id} className="rounded-2xl border border-slate-200 bg-white p-5">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-bold text-slate-700">
-                        {ev.source}
-                      </span>
-                      <span className="text-slate-500">{ev.eventTime}</span>
-                    </div>
-                    <p className="mt-2 font-extrabold text-slate-900">{ev.title}</p>
-                    <p className="mt-1 text-sm text-slate-700">{ev.body}</p>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-        </>
+        </div>
       )}
-
-      <Modal open={Boolean(capModal)} onClose={() => setCapModal(null)} title={capModal?.headline}>
-        {capModal && (
-          <div className="space-y-3 text-sm">
-            <p className="font-semibold text-slate-600">{capModal.area}</p>
-            <p className="text-slate-800">{capModal.description}</p>
-            {capModal.instruction && (
-              <div className="rounded-xl bg-amber-50 p-4 text-xs whitespace-pre-line text-amber-950">
-                {capModal.instruction}
-              </div>
-            )}
-            <p className="font-mono text-xs text-slate-500">
-              Berlaku: {capModal.effective} s/d {capModal.expires}
-            </p>
-          </div>
-        )}
-      </Modal>
     </div>
   )
 }
