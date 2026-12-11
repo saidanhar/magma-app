@@ -1,29 +1,24 @@
 import { useEffect, useState } from 'react'
-import {
-  MapContainer,
-  TileLayer,
-  WMSTileLayer,
-  CircleMarker,
-  Popup,
-  useMap,
-  useMapEvents,
-} from 'react-leaflet'
-import { Link, useSearchParams } from 'react-router-dom'
-import { BookmarkPlus, Crosshair, Layers, MapPin, ShieldAlert, Trash2 } from 'lucide-react'
+import { MapContainer, TileLayer, WMSTileLayer, CircleMarker, Popup, useMap, useMapEvents } from 'react-leaflet'
+import { useSearchParams } from 'react-router-dom'
+import { BookmarkPlus, Crosshair, Layers, MapPin, Mountain, ShieldAlert, Trash2 } from 'lucide-react'
 import {
   WMS_URL,
   addWatchLocation,
+  getBmkgEarthquakes,
   getEarthquakes,
   getGroundMovements,
   getLocationHazard,
   getMapLayers,
-  getVolcanoList,
+  getMapVolcanoes,
   getWatchlist,
+  recordLocationHistory,
   removeWatchLocation,
 } from '../api/client'
 import { useAsync } from '../hooks/useAsync'
-import { LEVELS } from '../lib/levels'
-import { Loading } from '../components/Status'
+import { LEVELS, formatDateTime } from '../lib/levels'
+import { DataUnavailable, Loading } from '../components/Status'
+import VolcanoMarkerLayer from '../components/VolcanoMarkerLayer'
 
 function MapController({ center }) {
   const map = useMap()
@@ -40,9 +35,10 @@ function ClickHandler({ onPick }) {
 
 export default function Peta() {
   const [searchParams] = useSearchParams()
-  const volcanoes = useAsync(getVolcanoList, [])
+  const mapVolcanoes = useAsync(getMapVolcanoes, [])
   const eqs = useAsync(() => getEarthquakes(1), [])
   const gms = useAsync(() => getGroundMovements(1), [])
+  const bmkg = useAsync(getBmkgEarthquakes, [])
   const layersInfo = useAsync(getMapLayers, [])
   const watchlist = useAsync(getWatchlist, [])
 
@@ -53,7 +49,6 @@ export default function Peta() {
   const [saveName, setSaveName] = useState('')
   const [hasil, setHasil] = useState({ data: null, loading: false, error: null })
 
-  // Layer toggles
   const [showVolcanoes, setShowVolcanoes] = useState(true)
   const [showEq, setShowEq] = useState(true)
   const [showGm, setShowGm] = useState(true)
@@ -70,7 +65,22 @@ export default function Peta() {
     setManualLng(String(ln))
     setHasil({ data: null, loading: true, error: null })
     getLocationHazard(la, ln)
-      .then((data) => setHasil({ data, loading: false, error: null }))
+      .then((data) => {
+        setHasil({ data, loading: false, error: null })
+        if (data) {
+          recordLocationHistory({
+            lat: la,
+            lng: ln,
+            kab_kota: data.kab_kota,
+            provinsi: data.provinsi,
+            volcanoName: data.volcano?.namobj || null,
+            krb: data.volcano?.indga || null,
+            groundMovement: data.ground_movement?.unsur || null,
+            earthquake: data.earthquake?.kelas || null,
+            tsunami: Boolean(data.tsunami),
+          }).catch(() => {})
+        }
+      })
       .catch((error) => setHasil({ data: null, loading: false, error }))
   }
 
@@ -102,69 +112,72 @@ export default function Peta() {
     }
   }, [searchParams])
 
-  const handleManualSubmit = (e) => {
-    e.preventDefault()
-    checkLocation({ lat: Number(manualLat), lng: Number(manualLng) })
-  }
-
   const handleUseGps = () => {
     if (!navigator.geolocation) return
     navigator.geolocation.getCurrentPosition(
       (pos) => checkLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-      () => setHasil({ data: null, loading: false, error: new Error('Izin lokasi GPS ditolak browser') }),
+      () => setHasil({ data: null, loading: false, error: new Error('Izin GPS ditolak oleh browser.') }),
     )
   }
 
   const handleSaveLocation = async () => {
     if (!point) return
-    const label = saveName.trim() || `${hasil.data?.kab_kota || 'Titik Pantau'} (${point[0]}, ${point[1]})`
-    await addWatchLocation({ name: label, lat: point[0], lng: point[1] })
-    setSaveName('')
-    watchlist.reload()
+    try {
+      const label = saveName.trim() || `${hasil.data?.kab_kota || 'Titik Pantau'} (${point[0]}, ${point[1]})`
+      await addWatchLocation({ name: label, lat: point[0], lng: point[1] })
+      setSaveName('')
+      watchlist.reload()
+    } catch (err) {
+      setHasil((prev) => ({ ...prev, error: err }))
+    }
   }
 
   const d = hasil.data
-  const workspaces = layersInfo.data?.data?.workspaces || ['pmbgi', 'stakeholder_pvmbg']
+  const workspaces = layersInfo.data?.data?.workspaces || []
+  const bmkgLatest = bmkg.data?.latest
+  const bmkgCoords = bmkgLatest?.Coordinates?.split(',').map(Number)
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Peta Multi-Bahaya &amp; Location Awareness</h1>
-          <p className="text-sm text-slate-600">
-            Klik titik mana saja di wilayah Indonesia untuk mengecek zona gunung api, gerakan tanah, gempa, dan tsunami.
+          <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">Peta Sebaran &amp; Cek Lokasi</h1>
+          <p className="mt-1 text-base text-slate-600">
+            Ketuk titik mana saja di peta Indonesia untuk mengecek zona bahaya resmi di lokasi tersebut.
           </p>
         </div>
         <button
           onClick={handleUseGps}
-          className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+          className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-sky-700 px-4 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-sky-600"
         >
-          <Crosshair className="h-4 w-4" /> Gunakan GPS Saya
+          <Crosshair className="h-4 w-4" />
+          <span>Gunakan GPS Saya</span>
         </button>
       </div>
 
-      {/* Map Layers & Coordinate Search Bar */}
-      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs lg:grid-cols-2">
+      {/* Map Controls */}
+      <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs lg:grid-cols-2">
         <div className="space-y-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold uppercase text-slate-500">
-            <Layers className="h-3.5 w-3.5" /> Lapisan Peta &amp; GeoServer WMS
-          </div>
-          <div className="flex flex-wrap gap-3 text-xs font-medium text-slate-700">
-            <label className="inline-flex items-center gap-1.5">
+          <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase text-slate-500">
+            <Layers className="h-4 w-4 text-sky-700" />
+            <span>Lapisan Peta</span>
+          </p>
+          <div className="flex flex-wrap gap-3 text-sm font-semibold text-slate-700">
+            <label className="inline-flex min-h-[36px] items-center gap-2">
               <input type="checkbox" checked={showVolcanoes} onChange={(e) => setShowVolcanoes(e.target.checked)} />
-              Gunung Api ({volcanoes.data?.length || 0})
+              <span>Gunung Api</span>
             </label>
-            <label className="inline-flex items-center gap-1.5">
+            <label className="inline-flex min-h-[36px] items-center gap-2">
               <input type="checkbox" checked={showEq} onChange={(e) => setShowEq(e.target.checked)} />
-              Gempa Bumi ({eqs.data?.data?.length || 0})
+              <span>Gempa Bumi</span>
             </label>
-            <label className="inline-flex items-center gap-1.5">
+            <label className="inline-flex min-h-[36px] items-center gap-2">
               <input type="checkbox" checked={showGm} onChange={(e) => setShowGm(e.target.checked)} />
-              Gerakan Tanah ({gms.data?.data?.length || 0})
+              <span>Gerakan Tanah</span>
             </label>
-            <label className="inline-flex items-center gap-1.5">
+            <label className="inline-flex min-h-[36px] items-center gap-2">
               <input type="checkbox" checked={showWms} onChange={(e) => setShowWms(e.target.checked)} />
-              Zonasi WMS
+              <span>Zonasi WMS PVMBG</span>
             </label>
           </div>
           {showWms && (
@@ -172,10 +185,12 @@ export default function Peta() {
               <input
                 value={wmsLayer}
                 onChange={(e) => setWmsLayer(e.target.value)}
-                placeholder="workspace:layer"
-                className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono"
+                placeholder="workspace:nama_layer"
+                className="min-w-[200px] flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono"
               />
-              <span className="text-slate-500">Workspaces: {workspaces.join(', ')}</span>
+              {workspaces.length > 0 && (
+                <span className="text-slate-500">Workspaces: {workspaces.join(', ')}</span>
+              )}
               <input
                 type="range"
                 min="0.2"
@@ -183,95 +198,130 @@ export default function Peta() {
                 step="0.05"
                 value={wmsOpacity}
                 onChange={(e) => setWmsOpacity(Number(e.target.value))}
-                className="w-20"
+                className="w-24"
               />
             </div>
           )}
         </div>
 
-        <form onSubmit={handleManualSubmit} className="flex flex-wrap items-end gap-2">
-          <div className="flex-1">
-            <label className="block text-[11px] font-medium text-slate-500">Latitude (-11.5 .. 6.5)</label>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            checkLocation({ lat: Number(manualLat), lng: Number(manualLng) })
+          }}
+          className="flex flex-wrap items-end gap-2"
+        >
+          <div className="flex-1 min-w-[110px]">
+            <label className="block text-xs font-bold text-slate-600">Latitude (-11.5 .. 6.5)</label>
             <input
               value={manualLat}
               onChange={(e) => setManualLat(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-xs"
+              className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm"
             />
           </div>
-          <div className="flex-1">
-            <label className="block text-[11px] font-medium text-slate-500">Longitude (94.5 .. 141.5)</label>
+          <div className="flex-1 min-w-[110px]">
+            <label className="block text-xs font-bold text-slate-600">Longitude (94.5 .. 141.5)</label>
             <input
               value={manualLng}
               onChange={(e) => setManualLng(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-xs"
+              className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm"
             />
           </div>
           <button
             type="submit"
-            className="rounded-lg bg-orange-600 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-500"
+            className="min-h-[42px] rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800"
           >
-            Cek Koordinat
+            Cek Titik
           </button>
         </form>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* Map Canvas */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs lg:col-span-2">
-          <MapContainer center={[-2.5, 118]} zoom={5} className="h-[68vh] w-full">
-            <TileLayer
-              attribution="&copy; OpenStreetMap"
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
+      {/* Map + Result Panel */}
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="space-y-3 lg:col-span-2">
+          {/* Quick Volcano Chips + Map Legend */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-900">
+                <Mountain className="h-4 w-4 text-orange-600" />
+                <span>Gunung Api Terpantau di Peta ({(mapVolcanoes.data?.volcanoes || []).length})</span>
+              </span>
+              <div className="flex flex-wrap items-center gap-3 font-semibold text-slate-600">
+                {[1, 2, 3, 4].map((lvl) => (
+                  <span key={lvl} className="inline-flex items-center gap-1">
+                    <span className={`h-2.5 w-2.5 rounded-full ${LEVELS[lvl].dot}`} />
+                    <span>Lv {lvl} {LEVELS[lvl].short}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
 
-            {showWms && (
-              <WMSTileLayer
-                url={WMS_URL}
-                layers={wmsLayer}
-                format="image/png"
-                transparent={true}
-                version="1.1.1"
-                tiled={true}
-                opacity={wmsOpacity}
-              />
+            {(mapVolcanoes.data?.volcanoes || []).length > 0 && (
+              <div className="mt-2.5 flex gap-2 overflow-x-auto pb-1">
+                {mapVolcanoes.data.volcanoes.slice(0, 14).map((v, idx) => (
+                  <button
+                    key={`${v.name}-${idx}`}
+                    onClick={() => checkLocation({ lat: v.lat, lng: v.lng })}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-800 hover:border-sky-400 hover:bg-sky-50"
+                  >
+                    <span className={`h-2 w-2 rounded-full ${LEVELS[v.level]?.dot || 'bg-emerald-500'}`} />
+                    <span>G. {v.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs">
+            <MapContainer center={[-2.5, 118]} zoom={5} className="h-[55vh] min-h-[360px] w-full lg:h-[65vh]">
+              <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+
+              {showWms && (
+                <WMSTileLayer
+                  url={WMS_URL}
+                  layers={wmsLayer}
+                  format="image/png"
+                  transparent={true}
+                  version="1.1.1"
+                  tiled={true}
+                  opacity={wmsOpacity}
+                />
+              )}
+
+              <MapController center={flyTo} />
+              <ClickHandler onPick={checkLocation} />
+
+              {showVolcanoes && (
+                <VolcanoMarkerLayer
+                  volcanoes={mapVolcanoes.data?.volcanoes || []}
+                  onSelectCoords={checkLocation}
+                />
+              )}
+
+            {showEq && bmkgCoords?.length === 2 && Number.isFinite(bmkgCoords[0]) && (
+              <CircleMarker
+                center={bmkgCoords}
+                radius={10}
+                pathOptions={{ color: '#0284c7', fillColor: '#38bdf8', fillOpacity: 0.65 }}
+              >
+                <Popup>
+                  <div className="text-xs">
+                    <p className="font-bold">BMKG Gempa M {bmkgLatest.Magnitude}</p>
+                    <p>{bmkgLatest.Wilayah}</p>
+                    <p>{bmkgLatest.Potensi}</p>
+                  </div>
+                </Popup>
+              </CircleMarker>
             )}
 
-            <MapController center={flyTo} />
-            <ClickHandler onPick={checkLocation} />
-
-            {showVolcanoes &&
-              volcanoes.data?.map((v) => (
-                <CircleMarker
-                  key={v.ga_code}
-                  center={[v.ga_lat_gapi, v.ga_lon_gapi]}
-                  radius={v.ga_status >= 3 ? 10 : 7}
-                  pathOptions={{
-                    color: LEVELS[v.ga_status]?.color || '#10b981',
-                    fillColor: LEVELS[v.ga_status]?.color || '#10b981',
-                    fillOpacity: 0.8,
-                  }}
-                >
-                  <Popup>
-                    <div className="text-xs">
-                      <p className="font-bold">G. {v.ga_nama_gapi} ({v.ga_code})</p>
-                      <p>{LEVELS[v.ga_status]?.label}</p>
-                      <p className="text-slate-500">{v.ga_elev_gapi} mdpl</p>
-                      <Link to={`/gunung/${v.ga_code}`} className="mt-1 inline-block font-semibold text-orange-600">
-                        Buka detail →
-                      </Link>
-                    </div>
-                  </Popup>
-                </CircleMarker>
-              ))}
-
             {showEq &&
-              eqs.data?.data?.map((eq) => (
+              (eqs.data?.data || []).map((eq) => (
                 <CircleMarker
                   key={eq.id}
                   center={[eq.latitude, eq.longitude]}
-                  radius={Math.max(6, Math.round(eq.magnitude * 1.8))}
+                  radius={Math.max(6, Math.round(eq.magnitude * 1.6))}
                   pathOptions={{
-                    color: eq.berpotensi_tsunami ? '#dc2626' : '#0284c7',
+                    color: eq.berpotensi_tsunami ? '#dc2626' : '#0369a1',
                     fillColor: eq.berpotensi_tsunami ? '#ef4444' : '#38bdf8',
                     fillOpacity: 0.45,
                   }}
@@ -281,17 +331,14 @@ export default function Peta() {
                       <p className="font-bold">Gempa M {eq.magnitude} — {eq.lokasi}</p>
                       <p>Kedalaman: {eq.kedalaman} km</p>
                       <p>{eq.local_datetime} {eq.time_zone}</p>
-                      {eq.berpotensi_tsunami && (
-                        <p className="font-bold text-rose-600">BERPOTENSI TSUNAMI</p>
-                      )}
                     </div>
                   </Popup>
                 </CircleMarker>
               ))}
 
             {showGm &&
-              gms.data?.data
-                ?.filter((gm) => gm.latitude && gm.longitude)
+              (gms.data?.data || [])
+                .filter((gm) => gm.latitude && gm.longitude)
                 .map((gm) => (
                   <CircleMarker
                     key={gm.id}
@@ -303,7 +350,6 @@ export default function Peta() {
                       <div className="text-xs">
                         <p className="font-bold">Gerakan Tanah</p>
                         <p>{gm.kabupaten_kota}, {gm.provinsi}</p>
-                        <p className="text-slate-500">{gm.local_datetime}</p>
                       </div>
                     </Popup>
                   </CircleMarker>
@@ -312,22 +358,24 @@ export default function Peta() {
             {point && (
               <CircleMarker
                 center={point}
-                radius={8}
-                pathOptions={{ color: '#1d4ed8', fillColor: '#3b82f6', fillOpacity: 0.9 }}
+                radius={9}
+                pathOptions={{ color: '#0f172a', fillColor: '#1d4ed8', fillOpacity: 0.95 }}
               />
             )}
           </MapContainer>
+          </div>
         </div>
 
-        {/* Location Awareness Sidebar */}
-        <aside className="flex flex-col gap-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-xs">
-            <h2 className="flex items-center gap-2 font-bold text-slate-900">
-              <ShieldAlert className="h-4 w-4 text-orange-600" /> Hasil Analisis Lokasi
+        <aside className="space-y-4">
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+            <h2 className="flex items-center gap-2 text-lg font-extrabold text-slate-900">
+              <ShieldAlert className="h-5 w-5 text-sky-700" />
+              <span>Hasil Cek Lokasi</span>
             </h2>
+
             {!point && (
-              <p className="mt-2 text-xs text-slate-500">
-                Klik titik di peta atau masukkan koordinat untuk melihat zonasi bahaya geologi.
+              <p className="mt-2 text-sm text-slate-600">
+                Ketuk titik di peta atau tekan tombol GPS di atas untuk memeriksa zona bahaya.
               </p>
             )}
             {point && (
@@ -336,57 +384,57 @@ export default function Peta() {
               </p>
             )}
 
-            {hasil.loading && <Loading text="Menganalisis poligon bahaya..." />}
+            {hasil.loading && <Loading text="Memeriksa zona bahaya..." />}
             {hasil.error && (
-              <p className="mt-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{hasil.error.message}</p>
+              <div className="mt-3">
+                <DataUnavailable error={hasil.error} />
+              </div>
             )}
 
             {d && (
-              <div className="mt-4 space-y-3 text-xs">
-                <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-slate-500">Wilayah Administratif</p>
-                  <p className="font-bold text-slate-900">
+              <div className="mt-4 space-y-3 text-sm">
+                <div className="rounded-2xl bg-slate-100 p-3.5">
+                  <p className="text-xs font-bold uppercase text-slate-500">Wilayah</p>
+                  <p className="font-extrabold text-slate-900">
                     {d.kab_kota}, {d.provinsi}
                   </p>
                 </div>
 
-                <div className={`rounded-xl border p-3 ${d.volcano ? 'border-orange-200 bg-orange-50' : 'border-slate-200 bg-white'}`}>
-                  <p className="font-bold text-slate-900">Kawasan Rawan Bencana Gunung Api</p>
+                <div className={`rounded-2xl border p-3.5 ${d.volcano ? 'border-orange-300 bg-orange-50' : 'border-slate-200'}`}>
+                  <p className="font-extrabold text-slate-900">Gunung Api (KRB)</p>
                   {d.volcano ? (
                     <>
-                      <p className="mt-1 font-semibold text-orange-900">
+                      <p className="mt-1 font-bold text-orange-900">
                         {d.volcano.namobj} — KRB {d.volcano.indga}
                       </p>
-                      <p className="mt-0.5 text-orange-800">{d.volcano.remark}</p>
+                      <p className="mt-0.5 text-xs text-orange-900">{d.volcano.remark}</p>
                     </>
                   ) : (
-                    <p className="mt-1 text-slate-500">Di luar zona KRB gunung api</p>
+                    <p className="mt-1 text-slate-600">Di luar zona rawan gunung api</p>
                   )}
                   {d.volcano_advisory && (
-                    <p className="mt-2 rounded-lg bg-amber-100 p-2 font-medium text-amber-900">
+                    <p className="mt-2 rounded-xl bg-amber-100 p-2 text-xs font-bold text-amber-950">
                       {d.volcano_advisory.remark}
                     </p>
                   )}
                 </div>
 
-                <div className="rounded-xl border border-slate-200 p-3">
-                  <p className="font-bold text-slate-900">Gerakan Tanah (Longsor)</p>
+                <div className="rounded-2xl border border-slate-200 p-3.5">
+                  <p className="font-extrabold text-slate-900">Gerakan Tanah (Longsor)</p>
                   {d.ground_movement ? (
                     <>
-                      <p className="mt-1 font-semibold text-amber-700">Kerentanan: {d.ground_movement.unsur}</p>
-                      <p className="mt-0.5 text-slate-600">{d.ground_movement.keterangan}</p>
+                      <p className="mt-1 font-bold text-amber-800">Kerentanan: {d.ground_movement.unsur}</p>
+                      <p className="mt-0.5 text-xs text-slate-600">{d.ground_movement.keterangan}</p>
                     </>
                   ) : (
-                    <p className="mt-1 text-slate-500">Di luar zona kerentanan</p>
+                    <p className="mt-1 text-slate-600">Di luar zona kerentanan</p>
                   )}
                 </div>
 
-                <div className="rounded-xl border border-slate-200 p-3">
-                  <p className="font-bold text-slate-900">Gempa Bumi &amp; Tsunami</p>
-                  <p className="mt-1 text-slate-700">
-                    {d.earthquake ? d.earthquake.kelas : 'Di luar zona KRB gempa'}
-                  </p>
-                  <p className="mt-1 font-semibold text-slate-800">
+                <div className="rounded-2xl border border-slate-200 p-3.5">
+                  <p className="font-extrabold text-slate-900">Gempa Bumi &amp; Tsunami</p>
+                  <p className="mt-1 text-slate-700">{d.earthquake ? d.earthquake.kelas : 'Di luar zona KRB gempa'}</p>
+                  <p className="mt-1 font-bold text-slate-900">
                     Tsunami: {d.tsunami ? 'Dalam Zona Rawan Tsunami' : 'Di luar zona tsunami'}
                   </p>
                 </div>
@@ -395,39 +443,40 @@ export default function Peta() {
                   <input
                     value={saveName}
                     onChange={(e) => setSaveName(e.target.value)}
-                    placeholder="Label lokasi (opsional)..."
-                    className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                    placeholder="Nama lokasi (mis. Rumah)"
+                    className="min-h-[42px] flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-sm"
                   />
                   <button
                     onClick={handleSaveLocation}
-                    className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800"
                   >
-                    <BookmarkPlus className="h-3.5 w-3.5" /> Simpan
+                    <BookmarkPlus className="h-4 w-4" />
+                    <span>Simpan</span>
                   </button>
                 </div>
               </div>
             )}
           </div>
 
-          {/* Saved Watchlist Locations */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-            <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase text-slate-500">
-              <MapPin className="h-3.5 w-3.5 text-orange-600" /> Lokasi Tersimpan
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+            <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+              <MapPin className="h-4 w-4 text-sky-700" />
+              <span>Lokasi Tersimpan</span>
             </h3>
-            <div className="mt-2.5 space-y-2">
+            <div className="mt-3 space-y-2">
               {(watchlist.data?.locations || []).length === 0 ? (
                 <p className="text-xs text-slate-500">Belum ada lokasi tersimpan.</p>
               ) : (
                 watchlist.data.locations.map((loc) => (
                   <div
                     key={loc.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
                   >
                     <button
                       onClick={() => checkLocation({ lat: loc.lat, lng: loc.lng })}
                       className="min-w-0 flex-1 text-left"
                     >
-                      <p className="truncate font-semibold text-slate-800 hover:text-orange-600">{loc.name}</p>
+                      <p className="truncate font-bold text-slate-900">{loc.name}</p>
                       <p className="font-mono text-[11px] text-slate-500">
                         {loc.lat}, {loc.lng}
                       </p>
@@ -437,10 +486,10 @@ export default function Peta() {
                         await removeWatchLocation(loc.id)
                         watchlist.reload()
                       }}
-                      className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                      title="Hapus"
+                      className="inline-flex items-center gap-1 rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" />
+                      <span className="sr-only">Hapus</span>
                     </button>
                   </div>
                 ))
@@ -449,6 +498,23 @@ export default function Peta() {
           </div>
         </aside>
       </div>
+
+      {mapVolcanoes.data && !mapVolcanoes.data.available && (
+        <DataUnavailable
+          title="Daftar Gunung Api di Peta: Data tidak tersedia"
+          lastUpdatedAt={mapVolcanoes.data.lastUpdatedAt}
+          onRetry={mapVolcanoes.reload}
+        />
+      )}
+      {bmkg.data && !bmkg.data.available && (
+        <DataUnavailable
+          title="Data Gempa BMKG: Data tidak tersedia"
+          lastUpdatedAt={bmkg.data.lastUpdatedAt}
+        />
+      )}
+      <p className="text-xs text-slate-500">
+        Waktu pembaruan peta terakhir: {formatDateTime(bmkg.data?.fetchedAt || new Date().toISOString())}
+      </p>
     </div>
   )
 }

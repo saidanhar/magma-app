@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 
 export function useAsync(fn, deps = []) {
   const [reloadKey, setReloadKey] = useState(0)
-  const [state, setState] = useState({ data: null, loading: true, error: null })
+  const depsKey = JSON.stringify([...deps, reloadKey])
+  const [state, setState] = useState({ data: null, error: null, settledKey: null })
 
   const reload = useCallback(() => {
     setReloadKey((k) => k + 1)
@@ -10,22 +11,26 @@ export function useAsync(fn, deps = []) {
 
   useEffect(() => {
     let cancelled = false
+    const activeKey = depsKey
     Promise.resolve()
-      .then(() => {
-        if (!cancelled) setState((prev) => ({ data: prev.data, loading: true, error: null }))
-        return fn()
-      })
+      .then(() => fn())
       .then((data) => {
-        if (!cancelled) setState({ data, loading: false, error: null })
+        if (!cancelled) setState({ data, error: null, settledKey: activeKey })
       })
       .catch((error) => {
-        if (!cancelled) setState({ data: null, loading: false, error })
+        if (!cancelled) setState({ data: null, error, settledKey: activeKey })
       })
     return () => {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, reloadKey])
+  }, [depsKey])
 
-  return { ...state, reload }
+  const loading = state.settledKey !== depsKey
+  return {
+    data: loading ? null : state.data,
+    error: loading ? null : state.error,
+    loading,
+    reload,
+  }
 }

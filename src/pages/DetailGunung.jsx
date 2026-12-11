@@ -1,446 +1,207 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { ArrowLeft, Camera, FileText, Flame, MapPin, Plane, Radio, ShieldCheck } from 'lucide-react'
 import {
-  Activity,
-  ArrowLeft,
-  Camera,
-  FileText,
-  Flame,
-  MapPin,
-  Plane,
-  Radio,
-  Search,
-  Star,
-} from 'lucide-react'
-import {
-  filterVar,
   filterVen,
   filterVona,
   getHelicorders,
   getVarByVolcano,
-  getVarDetail,
   getVisualCameras,
   getVolcanoList,
-  getWatchlist,
-  toggleWatchVolcano,
 } from '../api/client'
 import { getCapVonaByVolcano } from '../api/cap'
 import { useAsync } from '../hooks/useAsync'
+import { LEVELS } from '../lib/levels'
 import LevelBadge, { VonaBadge } from '../components/LevelBadge'
-import { EmptyState, ErrorBox, Loading, Modal, Pagination } from '../components/Status'
+import { DataUnavailable, EmptyState, Loading, Pagination } from '../components/Status'
 
 export default function DetailGunung() {
   const { code } = useParams()
   const upperCode = (code || '').toUpperCase()
-
   const [tab, setTab] = useState('var')
   const [varPage, setVarPage] = useState(1)
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
-  const [filteredVar, setFilteredVar] = useState(null)
-  const [selectedNotice, setSelectedNotice] = useState(null)
 
   const list = useAsync(getVolcanoList, [])
-  const watchlist = useAsync(getWatchlist, [])
   const varReports = useAsync(() => getVarByVolcano(upperCode, varPage), [upperCode, varPage])
   const venList = useAsync(() => filterVen({ code: upperCode }), [upperCode])
   const vonaList = useAsync(() => filterVona({ code: upperCode }), [upperCode])
-  const cameras = useAsync(() => getVisualCameras({ volcano_code: upperCode, page: 0, size: 20 }), [upperCode])
-  const helicorders = useAsync(() => getHelicorders({ volcano_code: upperCode, page: 0, size: 20 }), [upperCode])
+  const cameras = useAsync(() => getVisualCameras({ volcano_code: upperCode, page: 0, size: 12 }), [upperCode])
+  const helicorders = useAsync(() => getHelicorders({ volcano_code: upperCode, page: 0, size: 12 }), [upperCode])
 
-  const volcano = (list.data || []).find((v) => v.ga_code === upperCode)
+  const volcano = Array.isArray(list.data) ? list.data.find((v) => v.ga_code === upperCode) : null
   const capVona = useAsync(
     () => (volcano?.smithsonian_id ? getCapVonaByVolcano(volcano.smithsonian_id) : Promise.resolve(null)),
     [volcano?.smithsonian_id],
   )
 
   if (list.loading) return <Loading />
-  if (list.error) return <ErrorBox error={list.error} />
-  if (!volcano) {
+  if (list.error) {
     return (
       <div className="space-y-4">
-        <Link to="/gunung" className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900">
-          <ArrowLeft className="h-4 w-4" /> Kembali ke daftar gunung api
+        <Link to="/gunung" className="inline-flex items-center gap-2 text-sm font-bold text-slate-700">
+          <ArrowLeft className="h-4 w-4" /> Kembali ke Gunung Api
         </Link>
-        <ErrorBox error={new Error(`Gunung api dengan kode ${upperCode} tidak ditemukan.`)} />
+        <DataUnavailable title="Detail Gunung Api: Data tidak tersedia" error={list.error} onRetry={list.reload} />
       </div>
     )
   }
 
-  const isWatched = (watchlist.data?.volcanoes || []).includes(upperCode)
-
-  const handleToggleWatch = async () => {
-    await toggleWatchVolcano(upperCode)
-    watchlist.reload()
+  if (!volcano) {
+    return (
+      <div className="space-y-4">
+        <Link to="/gunung" className="inline-flex items-center gap-2 text-sm font-bold text-slate-700">
+          <ArrowLeft className="h-4 w-4" /> Kembali ke Gunung Api
+        </Link>
+        <EmptyState title={`Gunung api ${upperCode} tidak ditemukan`} description="Periksa kembali kode gunung api." />
+      </div>
+    )
   }
 
-  const handleVarSearch = async (e) => {
-    e.preventDefault()
-    if (!startDate && !endDate) {
-      setFilteredVar(null)
-      return
-    }
-    const res = await filterVar({ code: upperCode, start_date: startDate, end_date: endDate, page: 1 })
-    setFilteredVar(res)
-  }
-
-  const openNoticeDetail = async (noticeNumber) => {
-    const detail = await getVarDetail(upperCode, noticeNumber)
-    setSelectedNotice(detail)
-  }
-
-  const varItems = filteredVar ? filteredVar.data : varReports.data?.data || []
+  const levelMeta = LEVELS[volcano.ga_status] || LEVELS[1]
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link to="/gunung" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900">
-          <ArrowLeft className="h-4 w-4" /> Kembali ke Direktori Gunung Api
+        <Link to="/gunung" className="inline-flex min-h-[40px] items-center gap-2 text-sm font-bold text-slate-700 hover:text-slate-900">
+          <ArrowLeft className="h-4 w-4" />
+          <span>Kembali ke Daftar Gunung Api</span>
         </Link>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handleToggleWatch}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
-              isWatched
-                ? 'border-amber-300 bg-amber-50 text-amber-800'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <Star className={`h-4 w-4 ${isWatched ? 'fill-amber-400 text-amber-500' : ''}`} />
-            {isWatched ? 'Dalam Watchlist' : 'Pantau Gunung Ini'}
-          </button>
-          <Link
-            to={`/peta?lat=${volcano.ga_lat_gapi}&lng=${volcano.ga_lon_gapi}`}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-          >
-            <MapPin className="h-3.5 w-3.5" /> Cek Zona Bahaya
-          </Link>
-        </div>
+        <Link
+          to={`/peta?lat=${volcano.ga_lat_gapi}&lng=${volcano.ga_lon_gapi}`}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-sky-700 px-4 py-2 text-sm font-bold text-white"
+        >
+          <MapPin className="h-4 w-4" />
+          <span>Lihat di Peta</span>
+        </Link>
       </div>
 
-      {/* Header Card */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      <section className={`rounded-3xl border-2 p-6 ${levelMeta.bg}`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-2xl font-extrabold text-slate-900">Gunung {volcano.ga_nama_gapi}</h1>
-              <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">
-                {volcano.ga_code}
-              </span>
-            </div>
-            <p className="mt-1 text-sm text-slate-600">
-              {volcano.ga_kab_gapi}, {volcano.ga_prov_gapi}
+            <h1 className="text-2xl font-extrabold sm:text-3xl">Gunung {volcano.ga_nama_gapi}</h1>
+            <p className="mt-1 text-sm font-medium opacity-85">
+              {volcano.ga_kab_gapi}, {volcano.ga_prov_gapi} · {volcano.ga_elev_gapi} mdpl
             </p>
           </div>
           <LevelBadge level={volcano.ga_status} />
         </div>
 
-        <dl className="mt-5 grid gap-4 border-t border-slate-100 pt-4 text-sm sm:grid-cols-2 lg:grid-cols-5">
-          <div>
-            <dt className="text-xs text-slate-500">Ketinggian</dt>
-            <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">{volcano.ga_elev_gapi} mdpl</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-slate-500">Koordinat</dt>
-            <dd className="mt-0.5 font-mono text-xs font-semibold text-slate-900">
-              {volcano.ga_lat_gapi}, {volcano.ga_lon_gapi}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-slate-500">Kota Terdekat</dt>
-            <dd className="mt-0.5 font-semibold text-slate-900">{volcano.ga_koter_gapi}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-slate-500">Smithsonian ID</dt>
-            <dd className="mt-0.5 font-mono text-xs font-semibold text-slate-900">{volcano.smithsonian_id || '-'}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-slate-500">Status Berlaku Sejak</dt>
-            <dd className="mt-0.5 font-semibold text-slate-900">{volcano.since?.date || '-'}</dd>
-          </div>
-        </dl>
+        <div className="mt-4 rounded-2xl bg-white/85 p-4 text-sm text-slate-900">
+          <p className="flex items-center gap-2 font-extrabold">
+            <ShieldCheck className="h-4 w-4 text-sky-700" />
+            <span>Arti Status &amp; Langkah Aman:</span>
+          </p>
+          <p className="mt-1">{levelMeta.meaning} {levelMeta.action}</p>
+          <p className="mt-1 text-xs font-semibold text-slate-600">
+            Catatan: Radius bahaya resmi mengikuti rekomendasi PVMBG di tiap laporan aktivitas terbaru.
+          </p>
+        </div>
       </section>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+      <div className="flex flex-wrap gap-2">
         {[
           { id: 'var', label: 'Laporan Aktivitas (VAR)', icon: FileText },
-          { id: 'ven', label: `Letusan (VEN: ${venList.data?.data?.length || 0})`, icon: Flame },
-          { id: 'vona', label: `VONA & CAP (${vonaList.data?.data?.length || 0})`, icon: Plane },
-          { id: 'sensors', label: `CCTV (${cameras.data?.data?.total || 0}) & Seismik (${helicorders.data?.data?.total || 0})`, icon: Camera },
+          { id: 'ven', label: 'Kejadian Letusan (VEN)', icon: Flame },
+          { id: 'vona', label: 'VONA & CAP', icon: Plane },
+          { id: 'sensors', label: 'CCTV & Seismik', icon: Camera },
         ].map((t) => {
           const Icon = t.icon
           return (
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
-                tab === t.id
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'bg-white text-slate-600 hover:bg-slate-100'
+              className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold ${
+                tab === t.id ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white text-slate-700'
               }`}
             >
               <Icon className="h-4 w-4" />
-              {t.label}
+              <span>{t.label}</span>
             </button>
           )
         })}
       </div>
 
-      {/* TAB 1: VAR */}
       {tab === 'var' && (
-        <div className="space-y-4">
-          <form onSubmit={handleVarSearch} className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-500">Dari Tanggal</label>
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-500">Sampai Tanggal</label>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="mt-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-500"
-            >
-              <Search className="h-3.5 w-3.5" /> Filter VAR
-            </button>
-            {filteredVar && (
-              <button
-                type="button"
-                onClick={() => {
-                  setStartDate('')
-                  setEndDate('')
-                  setFilteredVar(null)
-                }}
-                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
-              >
-                Reset
-              </button>
-            )}
-          </form>
-
-          {varReports.loading ? (
-            <Loading />
-          ) : varItems.length === 0 ? (
-            <EmptyState icon={FileText} title="Belum ada laporan VAR" description="Tidak ada laporan aktivitas ditemukan untuk filter ini." />
-          ) : (
-            <div className="space-y-3">
-              {varItems.map((item) => {
-                const rep = item.laporan_terakhir
-                return (
-                  <div key={rep.noticenumber} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                      <div>
-                        <span className="font-mono text-xs font-bold text-orange-600">#{rep.noticenumber}</span>
-                        <h3 className="font-bold text-slate-900">Tanggal {rep.tanggal}</h3>
-                        <p className="text-xs text-slate-500">Penyusun: {rep.dibuat_oleh}</p>
-                      </div>
-                      <button
-                        onClick={() => openNoticeDetail(rep.noticenumber)}
-                        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                      >
-                        Detail Lengkap VAR →
-                      </button>
-                    </div>
-                    <div className="mt-3 grid gap-4 md:grid-cols-2">
-                      <div>
-                        <p className="text-xs font-bold uppercase text-slate-500">Pengamatan Visual</p>
-                        <p className="mt-1 text-sm text-slate-700">{rep.visual?.deskripsi}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold uppercase text-slate-500">Kegempaan</p>
-                        <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-700">
-                          {(rep.gempa?.deskripsi || []).slice(0, 4).map((g, idx) => (
-                            <li key={idx}>{g}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-              {!filteredVar && (
-                <Pagination meta={varReports.data?.meta} page={varPage} onPageChange={setVarPage} />
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: VEN */}
-      {tab === 'ven' && (
-        <div className="space-y-3">
-          {venList.loading ? (
-            <Loading />
-          ) : (venList.data?.data || []).length === 0 ? (
-            <EmptyState icon={Flame} title="Tidak ada catatan letusan (VEN)" description="Belum ada catatan letusan tercatat pada periode data saat ini." />
-          ) : (
-            venList.data.data.map((ven) => (
-              <div key={ven.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="font-bold text-slate-900">
-                      Erupsi {ven.nama_gunung_api} — {ven.local_datetime} {ven.time_zone}
-                    </h3>
-                    <p className="text-xs text-slate-500">Pelapor: {ven.pelapor}</p>
-                  </div>
-                  <LevelBadge level={ven.tingkat_aktivitas.includes('IV') ? 4 : ven.tingkat_aktivitas.includes('III') ? 3 : 2} size="xs" />
+        varReports.loading ? (
+          <Loading />
+        ) : varReports.error ? (
+          <DataUnavailable title="Laporan Aktivitas (VAR): Data tidak tersedia" error={varReports.error} onRetry={varReports.reload} />
+        ) : (
+          <div className="space-y-3">
+            {(varReports.data?.data || []).map((item) => {
+              const r = item.laporan_terakhir
+              return (
+                <div key={r.noticenumber} className="rounded-2xl border border-slate-200 bg-white p-5 space-y-2">
+                  <p className="font-mono text-xs text-slate-500">Notice #{r.noticenumber} · {r.tanggal} · {r.dibuat_oleh}</p>
+                  <p className="text-sm text-slate-800">{r.visual?.deskripsi}</p>
+                  <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-950 whitespace-pre-line">{r.rekomendasi}</div>
                 </div>
-                <p className="mt-3 text-sm text-slate-700">{ven.deskripsi?.visual}</p>
-                {ven.rekomendasi && (
-                  <p className="mt-3 whitespace-pre-line rounded-xl bg-amber-50 p-3 text-xs text-amber-950">
-                    {ven.rekomendasi}
-                  </p>
-                )}
-              </div>
-            ))
-          )}
-        </div>
+              )
+            })}
+            <Pagination meta={varReports.data?.meta} page={varPage} onPageChange={setVarPage} />
+          </div>
+        )
       )}
 
-      {/* TAB 3: VONA & CAP */}
+      {tab === 'ven' && (
+        venList.loading ? (
+          <Loading />
+        ) : venList.error ? (
+          <DataUnavailable title="Kejadian Letusan (VEN): Data tidak tersedia" error={venList.error} onRetry={venList.reload} />
+        ) : (venList.data?.data || []).length === 0 ? (
+          <EmptyState icon={Flame} title="Tidak ada data letusan" description="Belum ada catatan letusan tercatat." />
+        ) : (
+          <div className="space-y-3">
+            {venList.data.data.map((ven) => (
+              <div key={ven.id} className="rounded-2xl border border-slate-200 bg-white p-5 space-y-2">
+                <p className="font-bold text-slate-900">{ven.local_datetime} {ven.time_zone}</p>
+                <p className="text-sm text-slate-700">{ven.deskripsi?.visual}</p>
+              </div>
+            ))}
+          </div>
+        )
+      )}
+
       {tab === 'vona' && (
         <div className="space-y-4">
           {capVona.data && (
-            <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-sky-800">
-                  <Radio className="h-4 w-4" /> CAP v1.2 Live Notice (Smithsonian #{volcano.smithsonian_id})
+            <div className="rounded-2xl border border-sky-200 bg-sky-50 p-5 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-900">
+                  <Radio className="h-4 w-4" /> CAP XML Terkini (Publik)
                 </span>
-                <VonaBadge code={capVona.data.params.aviation_color_code} />
+                <VonaBadge code={capVona.data.params?.aviation_color_code} />
               </div>
-              <h3 className="mt-2 font-bold text-slate-900">{capVona.data.headline}</h3>
-              <p className="mt-1 text-sm text-slate-700">{capVona.data.description}</p>
-              <p className="mt-2 font-mono text-xs text-slate-500">
-                Effective: {capVona.data.effective} · Expires: {capVona.data.expires}
-              </p>
+              <p className="font-bold text-slate-900">{capVona.data.headline}</p>
+              <p className="text-sm text-slate-700">{capVona.data.description}</p>
             </div>
           )}
-
-          {(vonaList.data?.data || []).length === 0 ? (
-            <EmptyState icon={Plane} title="Tidak ada riwayat VONA" description="Belum ada VONA tercatat untuk gunung api ini." />
-          ) : (
-            vonaList.data.data.map((vona) => (
-              <div key={vona.uuid} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="font-mono text-xs font-bold text-slate-500">{vona.noticenumber}</span>
-                    <h4 className="font-bold text-slate-900">{vona.vas}</h4>
-                  </div>
-                  <VonaBadge code={vona.cu_code} />
-                </div>
-                <p className="mt-2 text-sm text-slate-700">{vona.description}</p>
-                <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500 tabular-nums">
-                  <span>Issued UTC: {vona.issued_utc}</span>
-                  <span>Ash ASL: {vona.vch_asl} m</span>
-                  {vona.vch_other && <span>Catatan: {vona.vch_other}</span>}
-                </div>
-              </div>
-            ))
+          {vonaList.error && (
+            <DataUnavailable title="Riwayat VONA: Data tidak tersedia" error={vonaList.error} onRetry={vonaList.reload} />
           )}
         </div>
       )}
 
-      {/* TAB 4: CCTV & Helicorder */}
       {tab === 'sensors' && (
-        <div className="space-y-6">
-          <section>
-            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">
-              <Camera className="h-4 w-4 text-orange-600" /> Kamera Pemantauan Visual (CCTV / Thermal)
-            </h3>
-            {(cameras.data?.data?.data || []).length === 0 ? (
-              <EmptyState icon={Camera} title="Tidak ada kamera aktif" description="Tidak ada stasiun visual terdaftar untuk gunung ini." />
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2">
-                {cameras.data.data.data.map((cam) => (
-                  <div key={cam.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-                    <img src={cam.urls?.[0]} alt={cam.id} className="aspect-video w-full bg-slate-900 object-cover" />
-                    <div className="flex items-center justify-between px-4 py-2.5 text-xs">
-                      <span className="font-bold text-slate-900">{cam.station} · {cam.sensor}</span>
-                      <span className="font-mono text-slate-500">{cam.id}</span>
-                    </div>
-                  </div>
-                ))}
+        <div className="space-y-4">
+          {cameras.error && <DataUnavailable title="Kamera CCTV: Data tidak tersedia" error={cameras.error} />}
+          {helicorders.error && <DataUnavailable title="Seismik Helicorder: Data tidak tersedia" error={helicorders.error} />}
+          <div className="grid gap-4 md:grid-cols-2">
+            {(cameras.data?.data?.data || []).map((cam) => (
+              <div key={cam.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <img src={cam.urls?.[0]} alt={cam.id} className="aspect-video w-full bg-slate-900 object-cover" />
+                <p className="p-3 text-xs font-bold">{cam.station} · {cam.sensor}</p>
               </div>
-            )}
-          </section>
-
-          <section>
-            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">
-              <Activity className="h-4 w-4 text-orange-600" /> Seismogram Helicorder
-            </h3>
-            {(helicorders.data?.data?.data || []).length === 0 ? (
-              <EmptyState icon={Activity} title="Tidak ada stasiun seismik" description="Tidak ada seismometer helicorder terdaftar untuk gunung ini." />
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2">
-                {helicorders.data.data.data.map((h) => (
-                  <div key={h.scnl} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-                    <img src={h.preview?.url} alt={h.scnl} className="w-full bg-white object-contain" />
-                    <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2.5 text-xs">
-                      <span className="font-mono font-bold text-slate-900">{h.scnl}</span>
-                      <span className="text-slate-500">Stasiun {h.station} ({h.channel})</span>
-                    </div>
-                  </div>
-                ))}
+            ))}
+            {(helicorders.data?.data?.data || []).map((h) => (
+              <div key={h.scnl} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <img src={h.preview?.url} alt={h.scnl} className="w-full" />
+                <p className="p-3 font-mono text-xs font-bold">{h.scnl}</p>
               </div>
-            )}
-          </section>
+            ))}
+          </div>
         </div>
       )}
-
-      {/* VAR Detail Modal */}
-      <Modal
-        open={Boolean(selectedNotice)}
-        onClose={() => setSelectedNotice(null)}
-        title={`Laporan Aktivitas (VAR) — ${selectedNotice?.gunung_api?.nama}`}
-        subtitle={`Notice #${selectedNotice?.laporan_terakhir?.noticenumber} · Tanggal ${selectedNotice?.laporan_terakhir?.tanggal}`}
-      >
-        {selectedNotice && (
-          <div className="space-y-4 text-sm">
-            {selectedNotice.laporan_terakhir.visual?.foto && (
-              <img
-                src={selectedNotice.laporan_terakhir.visual.foto}
-                alt="Visual Gunung Api"
-                className="aspect-video w-full rounded-xl object-cover"
-              />
-            )}
-            <div>
-              <h4 className="font-bold text-slate-900">Visual</h4>
-              <p className="mt-1 text-slate-700">{selectedNotice.laporan_terakhir.visual?.deskripsi}</p>
-              <p className="mt-1 text-xs text-slate-500">Keterangan lain: {selectedNotice.laporan_terakhir.visual?.lainnya}</p>
-            </div>
-            <div>
-              <h4 className="font-bold text-slate-900">Klimatologi</h4>
-              <p className="mt-1 text-slate-700">{selectedNotice.laporan_terakhir.klimatologi?.deskripsi}</p>
-            </div>
-            <div>
-              <h4 className="font-bold text-slate-900">Kegempaan</h4>
-              <ul className="mt-1 list-disc space-y-1 pl-5 text-slate-700">
-                {(selectedNotice.laporan_terakhir.gempa?.deskripsi || []).map((g, i) => (
-                  <li key={i}>{g}</li>
-                ))}
-              </ul>
-            </div>
-            <div className="rounded-xl bg-amber-50 p-4 text-amber-950">
-              <h4 className="font-bold">Rekomendasi PVMBG</h4>
-              <p className="mt-1 whitespace-pre-line text-xs leading-relaxed">
-                {selectedNotice.laporan_terakhir.rekomendasi}
-              </p>
-            </div>
-          </div>
-        )}
-      </Modal>
     </div>
   )
 }

@@ -1,33 +1,49 @@
+import { useState } from 'react'
 import { HashRouter, Routes, Route } from 'react-router-dom'
+import { getPushStatus } from './api/client'
+import { useAsync } from './hooks/useAsync'
+import ErrorBoundary from './components/ErrorBoundary'
 import Layout from './components/Layout'
+import NotificationDrawer from './components/NotificationDrawer'
 import Beranda from './pages/Beranda'
-import DaftarGunung from './pages/DaftarGunung'
-import DetailGunung from './pages/DetailGunung'
 import Peta from './pages/Peta'
-import Monitoring from './pages/Monitoring'
-import Laporan from './pages/Laporan'
-import Bencana from './pages/Bencana'
-import PressRelease from './pages/PressRelease'
-import Peringatan from './pages/Peringatan'
-import Pengaturan from './pages/Pengaturan'
+import GunungApi from './pages/GunungApi'
+import DetailGunung from './pages/DetailGunung'
+import GempaTsunami from './pages/GempaTsunami'
+import GerakanTanah from './pages/GerakanTanah'
+import Belajar from './pages/Belajar'
+import Riwayat from './pages/Riwayat'
 
 export default function App() {
+  const [notifOpen, setNotifOpen] = useState(false)
+  const pushStatus = useAsync(getPushStatus, [])
+
   return (
     <HashRouter>
-      <Layout>
-        <Routes>
-          <Route path="/" element={<Beranda />} />
-          <Route path="/gunung" element={<DaftarGunung />} />
-          <Route path="/gunung/:code" element={<DetailGunung />} />
-          <Route path="/peta" element={<Peta />} />
-          <Route path="/monitoring" element={<Monitoring />} />
-          <Route path="/laporan" element={<Laporan />} />
-          <Route path="/bencana" element={<Bencana />} />
-          <Route path="/press-release" element={<PressRelease />} />
-          <Route path="/peringatan" element={<Peringatan />} />
-          <Route path="/pengaturan" element={<Pengaturan />} />
-        </Routes>
+      <Layout
+        unreadCount={pushStatus.data?.history?.length || 0}
+        onOpenNotifications={() => setNotifOpen(true)}
+      >
+        <ErrorBoundary>
+          <Routes>
+            <Route path="/" element={<Beranda />} />
+            <Route path="/peta" element={<Peta />} />
+            <Route path="/gunung" element={<GunungApi />} />
+            <Route path="/gunung/:code" element={<DetailGunung />} />
+            <Route path="/gempa" element={<GempaTsunami />} />
+            <Route path="/gerakan-tanah" element={<GerakanTanah />} />
+            <Route path="/belajar" element={<Belajar />} />
+            <Route path="/riwayat" element={<Riwayat />} />
+          </Routes>
+        </ErrorBoundary>
       </Layout>
+
+      <NotificationDrawer
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        pushData={pushStatus.data}
+        onRefresh={pushStatus.reload}
+      />
     </HashRouter>
   )
 }

@@ -1,6 +1,0 @@
-[
-  { "ga_code": "KRA", "ga_nama_gapi": "Anak Krakatau", "ga_kab_gapi": "Lampung Selatan", "ga_prov_gapi": "Lampung", "ga_koter_gapi": "Kalianda", "ga_elev_gapi": 157, "ga_lat_gapi": -6.102, "ga_lon_gapi": 105.423, "ga_status": 2 },
-  { "ga_code": "SMR", "ga_nama_gapi": "Semeru", "ga_kab_gapi": "Lumajang", "ga_prov_gapi": "Jawa Timur", "ga_koter_gapi": "Lumajang", "ga_elev_gapi": 3676, "ga_lat_gapi": -8.108, "ga_lon_gapi": 112.922, "ga_status": 3 },
-  { "ga_code": "BRO", "ga_nama_gapi": "Bromo", "ga_kab_gapi": "Probolinggo", "ga_prov_gapi": "Jawa Timur", "ga_koter_gapi": "Probolinggo", "ga_elev_gapi": 2329, "ga_lat_gapi": -7.942, "ga_lon_gapi": 112.95, "ga_status": 2 },
-  { "ga_code": "MER", "ga_nama_gapi": "Merapi", "ga_kab_gapi": "Sleman", "ga_prov_gapi": "DI Yogyakarta", "ga_koter_gapi": "Yogyakarta", "ga_elev_gapi": 2968, "ga_lat_gapi": -7.542, "ga_lon_gapi": 110.446, "ga_status": 3 }
-]
