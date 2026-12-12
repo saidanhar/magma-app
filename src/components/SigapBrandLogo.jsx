@@ -3,6 +3,8 @@ import { useId } from 'react'
 export function SigapEmblem({
   className = 'h-48 w-56 sm:h-52 sm:w-64',
   variant = 'light',
+  animated = true,
+  compact = false,
 }) {
   const uid = useId().replace(/:/g, '')
   const shieldGradId = `sigap-shield-${uid}`
@@ -17,7 +19,7 @@ export function SigapEmblem({
 
   return (
     <svg
-      viewBox="0 0 260 210"
+      viewBox={compact ? '68 20 124 148' : '0 0 260 210'}
       className={className}
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
@@ -90,27 +92,29 @@ export function SigapEmblem({
       </defs>
 
       {/* Back half of tilted orbital rings (passes behind shield) */}
-      <g className="animate-splash-orbit">
-        <g transform="rotate(-10 130 108)">
-          <path
-            d="M 18 108 A 112 31 0 0 1 242 108"
-            stroke={`url(#${orbitGradId})`}
-            strokeWidth="1.8"
-            strokeOpacity={isLight ? '0.6' : '0.65'}
-            strokeLinecap="round"
-          />
-          <path
-            d="M 38 112 A 92 24 0 0 1 222 112"
-            stroke={isLight ? '#0284c7' : '#38bdf8'}
-            strokeWidth="1.2"
-            strokeOpacity={isLight ? '0.35' : '0.4'}
-            strokeLinecap="round"
-          />
+      {!compact && (
+        <g className={animated ? 'animate-splash-orbit' : undefined}>
+          <g transform="rotate(-10 130 108)">
+            <path
+              d="M 18 108 A 112 31 0 0 1 242 108"
+              stroke={`url(#${orbitGradId})`}
+              strokeWidth="1.8"
+              strokeOpacity={isLight ? '0.6' : '0.65'}
+              strokeLinecap="round"
+            />
+            <path
+              d="M 38 112 A 92 24 0 0 1 222 112"
+              stroke={isLight ? '#0284c7' : '#38bdf8'}
+              strokeWidth="1.2"
+              strokeOpacity={isLight ? '0.35' : '0.4'}
+              strokeLinecap="round"
+            />
+          </g>
         </g>
-      </g>
+      )}
 
       {/* Shield Body & Interior Iconography */}
-      <g className="animate-splash-shield">
+      <g className={animated ? 'animate-splash-shield' : undefined}>
         <path
           d="M130 26 L183 46 L183 91 C183 127 157 150 130 163 C103 150 77 127 77 91 L77 46 Z"
           fill={`url(#${shieldBodyId})`}
@@ -154,7 +158,7 @@ export function SigapEmblem({
           />
 
           {/* Volcanic Ash Plume */}
-          <g className="animate-splash-plume">
+          <g className={animated ? 'animate-splash-plume' : undefined}>
             <circle cx="127" cy="72" r="4.2" fill="#e2e8f0" />
             <circle cx="124" cy="65" r="6" fill="#f1f5f9" />
             <circle cx="118" cy="57" r="7.5" fill="#ffffff" />
@@ -170,55 +174,57 @@ export function SigapEmblem({
             stroke={`url(#${signalGradId})`}
             strokeWidth="4.8"
             strokeLinecap="round"
-            className="animate-splash-signal-1"
+            className={animated ? 'animate-splash-signal-1' : undefined}
           />
           <path
             d="M139 52 A24 24 0 0 1 163 76"
             stroke={`url(#${signalGradId})`}
             strokeWidth="4.8"
             strokeLinecap="round"
-            className="animate-splash-signal-2"
+            className={animated ? 'animate-splash-signal-2' : undefined}
           />
           <path
             d="M139 41 A35 35 0 0 1 174 76"
             stroke={`url(#${signalGradId})`}
             strokeWidth="4.8"
             strokeLinecap="round"
-            className="animate-splash-signal-3"
+            className={animated ? 'animate-splash-signal-3' : undefined}
           />
         </g>
       </g>
 
       {/* Front half of tilted orbital rings (sweeps in front of shield) */}
-      <g className="animate-splash-orbit">
-        <g transform="rotate(-10 130 108)">
-          <path
-            d="M 242 108 A 112 31 0 0 1 18 108"
-            stroke={`url(#${orbitGradId})`}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            filter={`url(#${orbitGlowId})`}
-          />
-          <path
-            d="M 222 112 A 92 24 0 0 1 38 112"
-            stroke={isLight ? '#0ea5e9' : '#7dd3fc'}
-            strokeWidth="1.4"
-            strokeOpacity={isLight ? '0.55' : '0.6'}
-            strokeLinecap="round"
-          />
-          {/* Orbiting highlight node on right arc */}
-          <circle
-            cx="238"
-            cy="112"
-            r="4.5"
-            fill={isLight ? '#0ea5e9' : '#e0f2fe'}
-            filter={`url(#${orbitGlowId})`}
-          />
-          <circle cx="238" cy="112" r="2.2" fill="#ffffff" />
-          {/* Secondary amber telemetry node on lower-left arc */}
-          <circle cx="38" cy="118" r="3" fill="#f59e0b" filter={`url(#${orbitGlowId})`} />
+      {!compact && (
+        <g className={animated ? 'animate-splash-orbit' : undefined}>
+          <g transform="rotate(-10 130 108)">
+            <path
+              d="M 242 108 A 112 31 0 0 1 18 108"
+              stroke={`url(#${orbitGradId})`}
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              filter={`url(#${orbitGlowId})`}
+            />
+            <path
+              d="M 222 112 A 92 24 0 0 1 38 112"
+              stroke={isLight ? '#0ea5e9' : '#7dd3fc'}
+              strokeWidth="1.4"
+              strokeOpacity={isLight ? '0.55' : '0.6'}
+              strokeLinecap="round"
+            />
+            {/* Orbiting highlight node on right arc */}
+            <circle
+              cx="238"
+              cy="112"
+              r="4.5"
+              fill={isLight ? '#0ea5e9' : '#e0f2fe'}
+              filter={`url(#${orbitGlowId})`}
+            />
+            <circle cx="238" cy="112" r="2.2" fill="#ffffff" />
+            {/* Secondary amber telemetry node on lower-left arc */}
+            <circle cx="38" cy="118" r="3" fill="#f59e0b" filter={`url(#${orbitGlowId})`} />
+          </g>
         </g>
-      </g>
+      )}
     </svg>
   )
 }

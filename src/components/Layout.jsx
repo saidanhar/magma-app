@@ -14,9 +14,9 @@ import {
   Menu,
   Mountain,
   MountainSnow,
-  Shield,
   X,
 } from 'lucide-react'
+import { SigapEmblem, SigapWordmark } from './SigapBrandLogo'
 
 const MENU_ITEMS = [
   { to: '/', label: 'Beranda', short: 'Beranda', icon: Home, end: true },
@@ -244,14 +244,19 @@ export default function Layout({ children, unreadCount = 0, onOpenNotifications 
           <NavLink
             to="/"
             onClick={() => setSlideDir('left')}
-            className="group flex items-center gap-2.5"
+            className="group flex shrink-0 items-center gap-2.5"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-900 via-sky-900 to-cyan-800 text-white shadow-md shadow-slate-900/20 ring-1 ring-inset ring-white/20 transition-transform duration-200 group-hover:scale-105 group-active:scale-95">
-              <Shield className="h-5 w-5 text-sky-300" />
-            </div>
-            <div>
-              <p className="text-lg font-extrabold leading-none tracking-tight text-slate-900">SIGAP</p>
-              <p className="mt-0.5 text-[11px] font-semibold text-slate-600">Info Kebencanaan Geologi</p>
+            <SigapEmblem
+              compact
+              animated={false}
+              variant="light"
+              className="h-10 w-10 shrink-0 drop-shadow-[0_4px_10px_rgba(15,23,42,0.18)] transition-transform duration-200 group-hover:scale-105 group-active:scale-95"
+            />
+            <div className="shrink-0">
+              <SigapWordmark variant="light" className="h-[18px] w-auto" />
+              <p className="mt-0.5 whitespace-nowrap text-[11px] font-semibold text-slate-600">
+                Info Kebencanaan Geologi
+              </p>
             </div>
           </NavLink>
 
