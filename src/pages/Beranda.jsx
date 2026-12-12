@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet'
+import VolcanoConditionSection from '../components/VolcanoConditionSection'
 import {
   CheckCircle2,
   Compass,
@@ -75,6 +76,7 @@ export default function Beranda() {
   const [waCopied, setWaCopied] = useState(false)
   const [showMedicalEditor, setShowMedicalEditor] = useState(false)
   const [showGuide, setShowGuide] = useState(() => !localStorage.getItem('sigap_guide_done'))
+  const autoLocatedRef = useRef(false)
 
   const safety = useAsync(
     () => getSigapSafety(effectiveCoords.lat, effectiveCoords.lng),
@@ -93,49 +95,84 @@ export default function Beranda() {
     setShowGuide(false)
   }
 
-  const handleCheckMyGps = () => {
-    if (!navigator.geolocation) {
-      setGpsStatus('Browser tidak mendukung GPS.')
-      return
-    }
-    if (demoMode !== 'live') {
-      selectDemoScenario('live')
-    }
-    setGpsStatus('Mencari lokasi GPS Anda...')
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const la = Number(pos.coords.latitude.toFixed(5))
-        const ln = Number(pos.coords.longitude.toFixed(5))
-        setGpsStatus('Lokasi GPS berhasil diperbarui.')
-        setUserCoords({
-          lat: la,
-          lng: ln,
-          label: 'Lokasi GPS Anda saat ini',
-        })
-        getSigapSafety(la, ln)
-          .then((res) => {
-            const loc = res?.location?.data
-            if (loc) {
-              recordLocationHistory({
+  const detectCurrentLocation = useCallback(
+    ({ isAuto = false } = {}) => {
+      if (!navigator.geolocation) {
+        if (!isAuto) setGpsStatus('Browser tidak mendukung GPS.')
+        return
+      }
+      if (!isAuto && demoMode !== 'live') {
+        selectDemoScenario('live')
+      }
+      setGpsStatus(isAuto ? 'Mendeteksi lokasi Anda secara otomatis...' : 'Mencari lokasi GPS Anda...')
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const la = Number(pos.coords.latitude.toFixed(5))
+          const ln = Number(pos.coords.longitude.toFixed(5))
+
+          getSigapSafety(la, ln)
+            .then((res) => {
+              const loc = res?.location?.data
+              const regionText = loc
+                ? `${loc.kab_kota}, ${loc.provinsi}`
+                : 'Lokasi GPS Anda saat ini'
+
+              setUserCoords({
                 lat: la,
                 lng: ln,
-                kab_kota: loc.kab_kota,
-                provinsi: loc.provinsi,
-                volcanoName: loc.volcano?.namobj || null,
-                krb: loc.volcano?.indga || null,
-                groundMovement: loc.ground_movement?.unsur || null,
-                earthquake: loc.earthquake?.kelas || null,
-                tsunami: Boolean(loc.tsunami),
-              }).catch(() => {})
-            }
-          })
-          .catch(() => {})
-      },
-      () => {
-        setGpsStatus('Izin GPS belum aktif. Anda bisa memilih titik langsung di halaman Peta.')
-      },
-    )
-  }
+                label: regionText,
+              })
+              setGpsStatus(`Lokasi terdeteksi otomatis: ${regionText}`)
+
+              if (loc) {
+                recordLocationHistory({
+                  lat: la,
+                  lng: ln,
+                  kab_kota: loc.kab_kota,
+                  provinsi: loc.provinsi,
+                  volcanoName: loc.volcano?.namobj || null,
+                  krb: loc.volcano?.indga || null,
+                  groundMovement: loc.ground_movement?.unsur || null,
+                  earthquake: loc.earthquake?.kelas || null,
+                  tsunami: Boolean(loc.tsunami),
+                }).catch(() => {})
+              }
+            })
+            .catch(() => {
+              setUserCoords({
+                lat: la,
+                lng: ln,
+                label: 'Lokasi GPS Anda saat ini',
+              })
+              setGpsStatus('Lokasi GPS berhasil diperbarui.')
+            })
+        },
+        () => {
+          setGpsStatus(
+            isAuto
+              ? 'Izin lokasi otomatis belum diaktifkan di browser. Anda tetap bisa menekan "Perbarui Lokasi GPS Saya" atau memilih titik di Peta.'
+              : 'Izin GPS belum aktif. Anda bisa memilih titik langsung di halaman Peta.',
+          )
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 60000,
+        },
+      )
+    },
+    [demoMode, selectDemoScenario, setUserCoords],
+  )
+
+  const handleCheckMyGps = () => detectCurrentLocation({ isAuto: false })
+
+  useEffect(() => {
+    if (demoMode === 'live' && !autoLocatedRef.current) {
+      autoLocatedRef.current = true
+      detectCurrentLocation({ isAuto: true })
+    }
+  }, [demoMode, detectCurrentLocation])
 
   const locData = safety.data?.location
   const volInfo = safety.data?.volcanoList
@@ -238,15 +275,20 @@ export default function Beranda() {
         }))
       : rawMapVolcanoes
 
-  const miniMapCenter =
-    demoMode !== 'live'
-      ? [effectiveCoords.lat, effectiveCoords.lng]
-      : [effectiveCoords.lat, effectiveCoords.lng]
+  const miniMapCenter = [effectiveCoords.lat, effectiveCoords.lng]
   const miniMapZoom = demoMode !== 'live' ? 11 : 9
 
   return (
     <div className="space-y-8">
       <OnboardingGuide open={showGuide} onClose={closeGuide} />
+
+      {/* SECTION BARU: KONDISI GUNUNG SAAT INI (GAYA BMKG) */}
+      <VolcanoConditionSection
+        volcanoes={effectiveVolcanoes}
+        userCoords={effectiveCoords}
+        regionLabel={displayRegion}
+        darkEmergencyMode={darkEmergencyMode}
+      />
 
       {/* PILAR 1: HERO CARD "Apakah Saya Aman?" */}
       <section
@@ -403,7 +445,7 @@ export default function Beranda() {
                 </div>
 
                 <div className={`rounded-2xl border p-3.5 ${levelMeta.heroSubCard}`}>
-                  <p className="text-[11px] font-extrabold uppercase opacity-80">Angin &amp; Sebaran Abu</p>
+                  <p className="text-[11px] font-extrabold uppercase opacity-80">Angin & Sebaran Abu</p>
                   <p className="mt-1 flex items-center gap-1.5 text-base font-extrabold">
                     <Wind className="h-4 w-4 shrink-0" />
                     <span>Ke {evacuationPlan?.plumeToLabel || '-'}</span>
@@ -414,7 +456,7 @@ export default function Beranda() {
                 </div>
 
                 <div className={`rounded-2xl border p-3.5 ${levelMeta.heroSubCard}`}>
-                  <p className="text-[11px] font-extrabold uppercase opacity-80">Zona Lokasi &amp; Radar</p>
+                  <p className="text-[11px] font-extrabold uppercase opacity-80">Zona Lokasi & Radar</p>
                   <p className="mt-1 text-sm font-bold">
                     {locZone?.volcano
                       ? `KRB ${locZone.volcano.indga} (${locZone.volcano.namobj})`
@@ -512,7 +554,7 @@ export default function Beranda() {
               <div>
                 <h2 className="text-lg font-extrabold">Tindakan Cepat</h2>
                 <p className={`mt-1 text-sm ${darkEmergencyMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                  Cek posisi GPS Anda atau kirim kabar kondisi aman &amp; titik Google Maps ke keluarga lewat WhatsApp.
+                  Lokasi GPS terdeteksi otomatis, atau perbarui manual dan kirim kabar kondisi aman ke keluarga lewat WhatsApp.
                 </p>
                 {gpsStatus && (
                   <p className="mt-2 rounded-xl bg-sky-100 px-3 py-1.5 text-xs font-bold text-sky-900">
@@ -550,7 +592,7 @@ export default function Beranda() {
                   className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-sky-700 px-5 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-sky-600"
                 >
                   <Crosshair className="h-5 w-5" />
-                  <span>Cek Lokasi GPS Saya</span>
+                  <span>Perbarui Lokasi GPS Saya</span>
                 </button>
 
                 <Link
@@ -562,7 +604,7 @@ export default function Beranda() {
                   }`}
                 >
                   <Compass className="h-4 w-4" />
-                  <span>Buka Peta &amp; Rute Angin Abu</span>
+                  <span>Buka Peta & Rute Angin Abu</span>
                 </Link>
               </div>
             </div>
@@ -571,12 +613,12 @@ export default function Beranda() {
 
         {isYellowOrHigher && (
           <p className={`mt-3 text-xs font-semibold ${darkEmergencyMode ? 'text-amber-300' : 'text-slate-500'}`}>
-            Tips Aksesibilitas: Tekan &ldquo;Dengarkan Panduan Suara&rdquo; atau aktifkan &ldquo;Suara Otomatis&rdquo; agar lansia &amp; warga saat listrik padam tetap menerima panduan suara jelas.
+            Tips Aksesibilitas: Tekan “Dengarkan Panduan Suara” atau aktifkan “Suara Otomatis” agar lansia & warga saat listrik padam tetap menerima panduan suara jelas.
           </p>
         )}
       </section>
 
-      {/* KARTU IDENTITAS MEDIS DARURAT LANSIA (Auto-shown on Level 3/4 or when opened for editing) */}
+      {/* KARTU IDENTITAS MEDIS DARURAT LANSIA */}
       <MedicalIdCard
         key={`${activeLevel}-${showMedicalEditor ? 'edit' : 'view'}`}
         activeLevel={activeLevel}
@@ -588,7 +630,7 @@ export default function Beranda() {
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-extrabold text-slate-900">Peta Ringkas Arah Angin &amp; Evakuasi</h2>
+            <h2 className="text-xl font-extrabold text-slate-900">Peta Ringkas Arah Angin & Evakuasi</h2>
             <p className="text-sm text-slate-600">
               Kerucut sebaran abu ({evacuationPlan?.plumeToLabel || '-'}), rute ke posko aman berlawanan angin, serta lokasi Radar Keluarga.
             </p>
@@ -604,7 +646,7 @@ export default function Beranda() {
 
         <div className="overflow-hidden rounded-2xl border border-slate-200">
           <MapContainer center={miniMapCenter} zoom={miniMapZoom} className="h-[360px] w-full sm:h-[420px]">
-            <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+            <TileLayer attribution="© OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
             <MiniMapRecenter center={miniMapCenter} zoom={miniMapZoom} />
 
             <VolcanoMarkerLayer volcanoes={mergedMapVolcanoes} />
