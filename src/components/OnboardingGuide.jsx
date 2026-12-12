@@ -30,15 +30,15 @@ export default function OnboardingGuide({ open, onClose }) {
   const Icon = current.icon
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/65 p-0 backdrop-blur-xs sm:items-center sm:p-4">
-      <div className="w-full max-w-lg rounded-t-3xl bg-white p-6 shadow-2xl sm:rounded-3xl">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-md sm:items-center sm:p-4">
+      <div className="w-full max-w-lg rounded-t-3xl border border-white/85 bg-white/88 p-6 shadow-2xl backdrop-blur-2xl sm:rounded-3xl">
         <div className="flex items-center justify-between">
-          <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-900">
+          <span className="rounded-full bg-sky-100/90 px-3.5 py-1 text-xs font-extrabold text-sky-900">
             Panduan 3 Langkah · {stepIdx + 1} dari 3
           </span>
           <button
             onClick={onClose}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-100"
+            className="glass-pill inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-bold text-slate-700 hover:bg-white"
           >
             <X className="h-4 w-4" />
             <span>Lewati</span>
@@ -46,7 +46,7 @@ export default function OnboardingGuide({ open, onClose }) {
         </div>
 
         <div className="my-6 flex flex-col items-center text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-700 text-white shadow-md">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-600 to-indigo-700 text-white shadow-lg shadow-sky-600/25">
             <Icon className="h-8 w-8" />
           </div>
           <h2 className="mt-4 text-2xl font-extrabold text-slate-900">{current.title}</h2>
@@ -57,7 +57,7 @@ export default function OnboardingGuide({ open, onClose }) {
           {STEPS.map((s, idx) => (
             <span
               key={s.step}
-              className={`h-2 rounded-full transition-all ${idx === stepIdx ? 'w-8 bg-sky-700' : 'w-2 bg-slate-300'}`}
+              className={`h-2 rounded-full transition-all ${idx === stepIdx ? 'w-8 bg-sky-600' : 'w-2 bg-slate-300'}`}
             />
           ))}
         </div>
@@ -66,7 +66,7 @@ export default function OnboardingGuide({ open, onClose }) {
           {stepIdx > 0 && (
             <button
               onClick={() => setStepIdx((i) => i - 1)}
-              className="min-h-[48px] flex-1 rounded-2xl border border-slate-300 px-4 py-3 text-base font-bold text-slate-700 hover:bg-slate-50"
+              className="glass-pill min-h-[48px] flex-1 rounded-2xl px-4 py-3 text-base font-bold text-slate-800 hover:bg-white"
             >
               Kembali
             </button>
@@ -74,7 +74,7 @@ export default function OnboardingGuide({ open, onClose }) {
           {stepIdx < 2 ? (
             <button
               onClick={() => setStepIdx((i) => i + 1)}
-              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-sky-700 px-4 py-3 text-base font-bold text-white hover:bg-sky-600"
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sky-600 to-blue-700 px-4 py-3 text-base font-extrabold text-white shadow-md shadow-sky-600/25 hover:brightness-110"
             >
               <span>Lanjut</span>
               <ArrowRight className="h-5 w-5" />
@@ -82,7 +82,7 @@ export default function OnboardingGuide({ open, onClose }) {
           ) : (
             <button
               onClick={onClose}
-              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-base font-bold text-white hover:bg-emerald-500"
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-3 text-base font-extrabold text-white shadow-md shadow-emerald-600/25 hover:brightness-110"
             >
               <CheckCircle2 className="h-5 w-5" />
               <span>Mulai Pakai SIGAP</span>

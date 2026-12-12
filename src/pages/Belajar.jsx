@@ -210,18 +210,22 @@ export default function Belajar() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <span className="inline-flex items-center gap-2 rounded-full bg-emerald-100 px-3.5 py-1 text-xs font-extrabold text-emerald-900">
-          <BookOpen className="h-4 w-4" />
-          <span>Ensiklopedia Vulkanologi 38 Provinsi &amp; Edukasi Warga</span>
-        </span>
-        <h1 className="mt-3 text-2xl font-extrabold text-slate-900 sm:text-3xl">
-          Belajar Gunung Api Indonesia &amp; Sejarah Letusan
-        </h1>
-        <p className="mt-1 max-w-3xl text-base text-slate-600">
-          Jelajahi gunung api aktif dan tidak aktif/purba di seluruh 38 provinsi Indonesia, pelajari sejarah letusan dari masa ke masa, serta pahami cara menyelamatkan diri.
-        </p>
-      </div>
+      <section className="glass-card relative overflow-hidden rounded-3xl p-6 sm:p-8">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-emerald-400/20 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-12 left-10 h-40 w-40 rounded-full bg-sky-400/20 blur-3xl" />
+        <div className="relative">
+          <span className="glass-pill inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3.5 py-1 text-xs font-extrabold text-emerald-900">
+            <BookOpen className="h-4 w-4" />
+            <span>Ensiklopedia Vulkanologi 38 Provinsi &amp; Edukasi Warga</span>
+          </span>
+          <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+            Belajar Gunung Api Indonesia &amp; Sejarah Letusan
+          </h1>
+          <p className="mt-1 max-w-3xl text-base text-slate-600">
+            Jelajahi gunung api aktif dan tidak aktif/purba di seluruh 38 provinsi Indonesia, pelajari sejarah letusan dari masa ke masa, serta pahami cara menyelamatkan diri.
+          </p>
+        </div>
+      </section>
 
       {/* 3 Main Tabs */}
       <div className="flex gap-2 overflow-x-auto pb-1">
@@ -231,10 +235,10 @@ export default function Belajar() {
             <button
               key={t.id}
               onClick={() => setMainTab(t.id)}
-              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${
+              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-2xl px-4 py-2 text-sm font-bold transition ${
                 mainTab === t.id
-                  ? 'bg-sky-700 text-white shadow-xs'
-                  : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                  ? 'bg-gradient-to-r from-sky-700 to-cyan-600 text-white shadow-md shadow-sky-900/15'
+                  : 'glass-card text-slate-700 hover:bg-white/90'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -247,7 +251,7 @@ export default function Belajar() {
       {/* TAB 1: JELAJAH GUNUNG API 38 PROVINSI (AKTIF & NON-AKTIF) */}
       {mainTab === 'jelajah' && (
         <div className="space-y-5">
-          <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-3">
+          <div className="glass-card grid gap-3 rounded-3xl p-4 sm:grid-cols-3">
             <div>
               <label className="block text-xs font-bold text-slate-600">Pilih Provinsi (38 Provinsi)</label>
               <select
@@ -325,7 +329,7 @@ export default function Belajar() {
 
           {/* Volcano Cards Grid */}
           {filteredEncyclopedia.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center">
+            <div className="glass-card rounded-3xl border border-dashed border-slate-300/80 p-8 text-center">
               <Compass className="mx-auto h-10 w-10 text-slate-400" />
               <p className="mt-3 text-base font-extrabold text-slate-900">
                 {selectedProvInfo && !selectedProvInfo.isVolcanic
@@ -345,8 +349,8 @@ export default function Belajar() {
                 return (
                   <div
                     key={v.id}
-                    className={`flex flex-col justify-between rounded-2xl border-2 bg-white p-5 shadow-xs transition hover:shadow-md ${
-                      v.isActive ? 'border-slate-200 hover:border-sky-400' : 'border-slate-200 bg-slate-50/50'
+                    className={`glass-card glass-card-hover flex flex-col justify-between rounded-3xl p-5 ${
+                      v.isActive ? '' : 'opacity-95'
                     }`}
                   >
                     <div>
@@ -409,7 +413,7 @@ export default function Belajar() {
       {mainTab === 'sejarah' && (
         <div className="space-y-6">
           {/* Monumental Indonesian Volcanology Timeline */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-7">
+          <section className="glass-card rounded-3xl p-5 sm:p-7">
             <h2 className="flex items-center gap-2 text-xl font-extrabold text-slate-900">
               <Clock className="h-5 w-5 text-orange-600" />
               <span>Linimasa Sejarah Vulkanologi Indonesia</span>
@@ -462,7 +466,7 @@ export default function Belajar() {
                 <button
                   key={v.id}
                   onClick={() => setDetailVolcano(v)}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-xs transition hover:border-sky-500 hover:shadow-md"
+                  className="glass-card glass-card-hover flex flex-col justify-between rounded-3xl p-4 text-left hover:border-sky-400/70"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
@@ -518,7 +522,7 @@ export default function Belajar() {
 
           {/* Active vs Non-Active + Ash/Pyroclastic Safety */}
           <section className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="glass-card rounded-3xl p-5">
               <h3 className="flex items-center gap-2 text-lg font-extrabold text-slate-900">
                 <Mountain className="h-5 w-5 text-orange-600" />
                 <span>Gunung Api Aktif vs Tidak Aktif / Purba</span>
@@ -536,7 +540,7 @@ export default function Belajar() {
               </ul>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="glass-card rounded-3xl p-5">
               <h3 className="flex items-center gap-2 text-lg font-extrabold text-slate-900">
                 <Wind className="h-5 w-5 text-sky-700" />
                 <span>Langkah Selamat Saat Hujan Abu &amp; Awan Panas</span>
@@ -556,7 +560,7 @@ export default function Belajar() {
           </section>
 
           {/* Child-Friendly Illustrated Story */}
-          <section className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+          <section className="glass-card space-y-4 rounded-3xl p-5 sm:p-6">
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-xl font-extrabold text-slate-900">
                 <Users className="h-5 w-5 text-sky-700" />
@@ -602,7 +606,7 @@ export default function Belajar() {
           </section>
 
           {/* Quiz */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+          <section className="glass-card rounded-3xl p-5 sm:p-6">
             <h2 className="flex items-center gap-2 text-xl font-extrabold text-slate-900">
               <HelpCircle className="h-5 w-5 text-emerald-600" />
               <span>Kuis Singkat Kesiapsiagaan Gunung Api</span>

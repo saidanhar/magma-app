@@ -329,7 +329,7 @@ export default function Peta() {
       </div>
 
       {/* Map Controls */}
-      <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs lg:grid-cols-2">
+      <div className="glass-card grid gap-4 rounded-3xl p-4 lg:grid-cols-2">
         <div className="space-y-2">
           <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase text-slate-500">
             <Layers className="h-4 w-4 text-sky-700" />
@@ -425,7 +425,7 @@ export default function Peta() {
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="min-w-0 space-y-3 lg:col-span-2">
           {/* Quick Volcano Chips + Map Legend */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
+          <div className="glass-card rounded-3xl p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-900">
                 <Mountain className="h-4 w-4 text-orange-600" />
@@ -457,7 +457,7 @@ export default function Peta() {
             )}
           </div>
 
-          <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs">
+          <div className="glass-card overflow-hidden rounded-3xl p-1">
             <MapContainer center={activePoint} zoom={10} className="h-[55vh] min-h-[380px] w-full lg:h-[68vh]">
               <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
 
@@ -565,7 +565,7 @@ export default function Peta() {
         <aside className="min-w-0 space-y-4">
           {/* WIND-AWARE EVACUATION ROUTING CARD */}
           {mapEvacPlan && (
-            <div className="rounded-3xl border-2 border-emerald-300 bg-white p-5 shadow-xs">
+            <div className="glass-card rounded-3xl border-2 border-emerald-300/80 p-5">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-950">
@@ -684,7 +684,7 @@ export default function Peta() {
           )}
 
           {/* HASIL CEK LOKASI */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="glass-card rounded-3xl p-5">
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-slate-900">
               <ShieldAlert className="h-5 w-5 text-sky-700" />
               <span>Hasil Cek Lokasi</span>
@@ -780,7 +780,7 @@ export default function Peta() {
             )}
           </div>
 
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="glass-card rounded-3xl p-5">
             <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
               <MapPin className="h-4 w-4 text-sky-700" />
               <span>Lokasi Tersimpan</span>
