@@ -950,6 +950,7 @@ export default function Peta() {
             <MapContainer center={activePoint} zoom={10} className="h-[55vh] min-h-[380px] w-full lg:h-[68vh]">
               {mapStyle === 'satellite' ? (
                 <TileLayer
+                  key="satellite"
                   attribution="&copy; Google Maps"
                   url="https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
                   subdomains={['mt0', 'mt1', 'mt2', 'mt3']}
@@ -957,8 +958,10 @@ export default function Peta() {
                 />
               ) : (
                 <TileLayer
-                  attribution="© OpenStreetMap"
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  key="standard"
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                  url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  maxZoom={19}
                 />
               )}
 

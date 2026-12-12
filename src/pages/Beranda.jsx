@@ -12,9 +12,11 @@ import {
   FileCheck2,
   HelpCircle,
   History,
+  Map as MapIcon,
   MapPin,
   Mountain,
   MountainSnow,
+  Satellite,
   ShieldAlert,
   Sparkles,
   Waves,
@@ -49,6 +51,7 @@ export default function Beranda() {
   const { effectiveCoords, gpsState, requestGpsRefresh, demoMode } = useSigap()
   const coords = effectiveCoords
   const [statPeriod, setStatPeriod] = useState(7)
+  const [mapStyle, setMapStyle] = useState('satellite')
   const [selectedLevel, setSelectedLevel] = useState(null)
   const [showGuide, setShowGuide] = useState(() => !localStorage.getItem('sigap_guide_done'))
   const lastRecordedCoordRef = useRef('')
@@ -700,9 +703,24 @@ export default function Beranda() {
           </Link>
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-white/80 shadow-inner">
+        <div className="relative overflow-hidden rounded-2xl border border-white/80 shadow-inner">
           <MapContainer center={[-2.5, 118]} zoom={5} className="h-[340px] w-full sm:h-[400px]">
-            <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+            {mapStyle === 'satellite' ? (
+              <TileLayer
+                key="satellite"
+                attribution="&copy; Google Maps"
+                url="https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
+                subdomains={['mt0', 'mt1', 'mt2', 'mt3']}
+                maxZoom={20}
+              />
+            ) : (
+              <TileLayer
+                key="standard"
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                maxZoom={19}
+              />
+            )}
 
             <VolcanoMarkerLayer volcanoes={mapVolcanoes.data?.volcanoes || []} />
 
@@ -710,7 +728,13 @@ export default function Beranda() {
               <CircleMarker
                 center={bmkgPoint}
                 radius={10}
-                pathOptions={{ color: '#0284c7', fillColor: '#38bdf8', fillOpacity: 0.65 }}
+                pathOptions={{
+                  className: 'sigap-map-contrast',
+                  color: '#ffffff',
+                  weight: 3,
+                  fillColor: '#38bdf8',
+                  fillOpacity: 0.8,
+                }}
               >
                 <Popup>
                   <div className="text-xs">
@@ -725,11 +749,51 @@ export default function Beranda() {
             <CircleMarker
               center={[coords.lat, coords.lng]}
               radius={8}
-              pathOptions={{ color: '#0f172a', fillColor: '#1d4ed8', fillOpacity: 0.9 }}
+              pathOptions={{
+                className: 'sigap-map-contrast',
+                color: '#ffffff',
+                weight: 4,
+                fillColor: '#1d4ed8',
+                fillOpacity: 0.98,
+              }}
             >
               <Popup>Lokasi diperiksa ({coords.lat}, {coords.lng})</Popup>
             </CircleMarker>
           </MapContainer>
+          <div
+            role="tablist"
+            aria-label="Jenis tampilan peta"
+            className="absolute right-4 top-4 z-[1000] inline-flex items-center gap-1 rounded-xl border border-white/70 bg-white/85 p-1 shadow-md backdrop-blur-md"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mapStyle === 'satellite'}
+              onClick={() => setMapStyle('satellite')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-extrabold transition-colors ${
+                mapStyle === 'satellite'
+                  ? 'bg-sky-700 text-white shadow-sm'
+                  : 'text-slate-700 hover:bg-white'
+              }`}
+            >
+              <Satellite className="h-4 w-4" />
+              <span>Satelit</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mapStyle === 'standard'}
+              onClick={() => setMapStyle('standard')}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-extrabold transition-colors ${
+                mapStyle === 'standard'
+                  ? 'bg-sky-700 text-white shadow-sm'
+                  : 'text-slate-700 hover:bg-white'
+              }`}
+            >
+              <MapIcon className="h-4 w-4" />
+              <span>Peta</span>
+            </button>
+          </div>
         </div>
       </section>
 
