@@ -132,6 +132,28 @@ export const getBmkgEarthquakes = async () => {
 }
 export const getSystemStatus = () => getData('/system/status')
 
+export const loginStakeholderServer = async ({ app_id = '', secret_key = '' } = {}) => {
+  const res = await fetch(`${API_BASE}/login/stakeholder`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      ...(app_id ? { app_id } : {}),
+      ...(secret_key ? { secret_key } : {}),
+    }),
+  })
+  const text = await res.text()
+  let payload
+  try {
+    payload = text ? JSON.parse(text) : null
+  } catch {
+    payload = null
+  }
+  return { ok: res.ok, status: res.status, data: payload }
+}
+
 export const getWatchlist = () => getData('/system/watchlist')
 export const addWatchLocation = (payload) =>
   fetchJson('/system/watchlist/location', {}, { method: 'POST', body: JSON.stringify(payload) }).then((r) => r.data)

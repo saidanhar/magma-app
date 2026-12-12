@@ -31,7 +31,7 @@ export default function OnboardingGuide({ open, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-md sm:items-center sm:p-4">
-      <div className="w-full max-w-lg rounded-t-3xl border border-white/85 bg-white/88 p-6 shadow-2xl backdrop-blur-2xl sm:rounded-3xl">
+      <div className="animate-modal-pop w-full max-w-lg rounded-t-3xl border border-white/85 bg-white/92 p-6 shadow-2xl backdrop-blur-2xl sm:rounded-3xl">
         <div className="flex items-center justify-between">
           <span className="rounded-full bg-sky-100/90 px-3.5 py-1 text-xs font-extrabold text-sky-900">
             Panduan 3 Langkah · {stepIdx + 1} dari 3
@@ -46,8 +46,8 @@ export default function OnboardingGuide({ open, onClose }) {
         </div>
 
         <div className="my-6 flex flex-col items-center text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-600 to-indigo-700 text-white shadow-lg shadow-sky-600/25">
-            <Icon className="h-8 w-8" />
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-900 via-sky-900 to-cyan-800 text-white shadow-lg shadow-slate-900/20 ring-1 ring-inset ring-white/20">
+            <Icon className="h-8 w-8 text-sky-300" />
           </div>
           <h2 className="mt-4 text-2xl font-extrabold text-slate-900">{current.title}</h2>
           <p className="mt-2 text-base leading-relaxed text-slate-600">{current.desc}</p>
@@ -74,17 +74,17 @@ export default function OnboardingGuide({ open, onClose }) {
           {stepIdx < 2 ? (
             <button
               onClick={() => setStepIdx((i) => i + 1)}
-              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sky-600 to-blue-700 px-4 py-3 text-base font-extrabold text-white shadow-md shadow-sky-600/25 hover:brightness-110"
+              className="cta-sheen group inline-flex min-h-[48px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-slate-900 via-sky-950 to-slate-900 px-4 py-3 text-base font-extrabold text-white shadow-md shadow-slate-900/20 ring-1 ring-inset ring-white/15 transition-all duration-200 hover:shadow-lg active:scale-[0.98]"
             >
               <span>Lanjut</span>
-              <ArrowRight className="h-5 w-5" />
+              <ArrowRight className="h-5 w-5 text-sky-300 transition-transform duration-200 group-hover:translate-x-1" />
             </button>
           ) : (
             <button
               onClick={onClose}
-              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-3 text-base font-extrabold text-white shadow-md shadow-emerald-600/25 hover:brightness-110"
+              className="cta-sheen group inline-flex min-h-[48px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 px-4 py-3 text-base font-extrabold text-white shadow-md shadow-emerald-700/25 ring-1 ring-inset ring-white/20 transition-all duration-200 hover:shadow-lg active:scale-[0.98]"
             >
-              <CheckCircle2 className="h-5 w-5" />
+              <CheckCircle2 className="h-5 w-5 transition-transform duration-200 group-hover:scale-110" />
               <span>Mulai Pakai SIGAP</span>
             </button>
           )}

@@ -202,9 +202,9 @@ export default function GunungApi() {
             <button
               key={t.id}
               onClick={() => switchTab(t.id)}
-              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-2xl px-3.5 py-2 text-sm font-bold transition ${
+              className={`group inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 rounded-2xl px-3.5 py-2 text-sm font-bold transition-all duration-200 active:scale-95 ${
                 tab === t.id
-                  ? 'bg-gradient-to-r from-sky-600 to-blue-700 text-white shadow-md shadow-sky-600/20'
+                  ? 'bg-gradient-to-r from-slate-900 via-sky-900 to-sky-800 text-white shadow-md shadow-sky-900/20 ring-1 ring-inset ring-white/15'
                   : 'glass-pill text-slate-700 hover:bg-white'
               }`}
             >
@@ -908,12 +908,15 @@ export default function GunungApi() {
 
         {modalContent?.kind === 'vona' && (
           <div className="space-y-3 text-sm">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-lg font-extrabold">G. {modalContent.data?.volcano} ({modalContent.data?.noticenumber})</p>
               <VonaBadge code={modalContent.data?.cu_code} />
             </div>
             <p className="font-bold text-slate-800">{modalContent.data?.vas}</p>
             <p className="text-slate-700">{modalContent.data?.description}</p>
+            {modalContent.data?.volcano_information && (
+              <p className="rounded-xl bg-sky-50 p-3 text-xs text-sky-950">Info Gunung: {modalContent.data.volcano_information}</p>
+            )}
             {modalContent.data?.remarks && (
               <p className="rounded-xl bg-slate-100 p-3 text-xs text-slate-700">Remarks: {modalContent.data.remarks}</p>
             )}
@@ -922,7 +925,12 @@ export default function GunungApi() {
               <div><dt className="text-slate-500">Smithsonian ID</dt><dd className="font-mono font-bold">{modalContent.data?.smithsonian_id}</dd></div>
               <div><dt className="text-slate-500">Tinggi Abu ASL / Summit</dt><dd className="font-bold">{modalContent.data?.vch_asl} m / {modalContent.data?.vch_summit} m</dd></div>
               <div><dt className="text-slate-500">Lokasi DMS</dt><dd className="font-mono">{modalContent.data?.location}</dd></div>
+              <div><dt className="text-slate-500">Issued UTC</dt><dd className="font-mono">{modalContent.data?.issued_utc || modalContent.data?.issued}</dd></div>
+              <div><dt className="text-slate-500">Tipe / Sent</dt><dd className="font-bold">{modalContent.data?.type || '-'} {modalContent.data?.sent ? '· Sent' : ''}</dd></div>
             </dl>
+            {modalContent.data?.vch_other && (
+              <p className="text-xs text-slate-600">Keterangan Tinggi Abu Lainnya: {modalContent.data.vch_other}</p>
+            )}
             {modalContent.data?.share?.url && (
               <a href={modalContent.data.share.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-700">
                 <ExternalLink className="h-3.5 w-3.5" /> Buka di MAGMA Indonesia
@@ -933,9 +941,16 @@ export default function GunungApi() {
 
         {modalContent?.kind === 'cctv' && (
           <div className="space-y-3">
-            <img src={modalContent.data?.urls?.[0]} alt={modalContent.data?.id} referrerPolicy="no-referrer" className="w-full rounded-2xl" />
+            <div className="grid gap-2">
+              {(modalContent.data?.urls || []).map((u, idx) => (
+                <img key={idx} src={u} alt={`${modalContent.data?.id}-${idx}`} referrerPolicy="no-referrer" className="w-full rounded-2xl" />
+              ))}
+            </div>
+            <p className="text-sm font-extrabold text-slate-900">
+              {modalContent.data?.volcano_name ? `G. ${modalContent.data.volcano_name}` : ''} ({modalContent.data?.volcano_code || '-'})
+            </p>
             <p className="text-xs text-slate-600">
-              Kamera: {modalContent.data?.id} · Diambil: {formatDateTime(modalContent.data?.captured_at)} · Hit: {modalContent.data?.hit}
+              Kamera: {modalContent.data?.id} · Stasiun: {modalContent.data?.station || '-'} · Sensor: {modalContent.data?.sensor || '-'} · Diambil: {formatDateTime(modalContent.data?.captured_at)} · Hit: {modalContent.data?.hit ?? 0}
             </p>
           </div>
         )}
@@ -943,21 +958,76 @@ export default function GunungApi() {
         {modalContent?.kind === 'seismik' && (
           <div className="space-y-3">
             <img src={modalContent.data?.preview?.url} alt={modalContent.data?.scnl} referrerPolicy="no-referrer" className="w-full rounded-2xl border" />
+            <p className="text-sm font-extrabold text-slate-900">
+              {modalContent.data?.volcano_name ? `G. ${modalContent.data.volcano_name}` : ''} ({modalContent.data?.volcano_code || '-'})
+            </p>
             <p className="font-mono text-xs text-slate-600">
-              SCNL: {modalContent.data?.scnl} · Stasiun: {modalContent.data?.station} · Channel: {modalContent.data?.channel} · Network: {modalContent.data?.network}
+              SCNL: {modalContent.data?.scnl} · Stasiun: {modalContent.data?.station} · Channel: {modalContent.data?.channel} · Network: {modalContent.data?.network} · Location: {modalContent.data?.location || '-'} · Hit: {modalContent.data?.hit ?? 0}
             </p>
           </div>
         )}
 
         {modalContent?.kind === 'lapsus' && (
           <div className="space-y-4 text-sm">
+            {modalContent.data?.thumbnail && (
+              <img src={modalContent.data.thumbnail} alt={modalContent.data?.title} referrerPolicy="no-referrer" className="aspect-video w-full rounded-2xl object-cover" />
+            )}
             <div>
               <h3 className="text-lg font-extrabold">{modalContent.data?.title}</h3>
               <p className="text-xs text-slate-500">
-                {modalContent.data?.letter_number} · {modalContent.data?.author} · {formatDateTime(modalContent.data?.date)}
+                {modalContent.data?.letter_number} · {modalContent.data?.author} · {formatDateTime(modalContent.data?.date)} · Hit: {modalContent.data?.hit ?? 0}
               </p>
+              <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-bold">
+                {modalContent.data?.volcano && (
+                  <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-orange-900">
+                    {typeof modalContent.data.volcano === 'string' ? modalContent.data.volcano : modalContent.data.volcano?.nama || modalContent.data.volcano?.ga_nama_gapi}
+                  </span>
+                )}
+                {(modalContent.data?.categories || []).map((c, idx) => (
+                  <span key={idx} className="rounded-full bg-sky-100 px-2.5 py-0.5 text-sky-900">
+                    {typeof c === 'string' ? c : c.name || c.title}
+                  </span>
+                ))}
+                {(modalContent.data?.tags || []).map((t, idx) => (
+                  <span key={idx} className="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-700">
+                    #{typeof t === 'string' ? t : t.name || t.tag}
+                  </span>
+                ))}
+              </div>
             </div>
             <div className="report-html" dangerouslySetInnerHTML={{ __html: modalContent.data?.content || '' }} />
+            {Array.isArray(modalContent.data?.images) && modalContent.data.images.length > 0 && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {modalContent.data.images.map((img, i) => (
+                  <img key={i} src={typeof img === 'string' ? img : img.url} alt={`Lampiran ${i + 1}`} referrerPolicy="no-referrer" className="w-full rounded-2xl border object-cover" />
+                ))}
+              </div>
+            )}
+            {Array.isArray(modalContent.data?.maps) && modalContent.data.maps.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-slate-700">Peta Lampiran:</p>
+                {modalContent.data.maps.map((m, i) => (
+                  <a key={i} href={typeof m === 'string' ? m : m.url} target="_blank" rel="noreferrer" className="block text-xs font-bold text-sky-700 hover:underline">
+                    {(typeof m === 'object' && m.title) || `Peta #${i + 1}`} →
+                  </a>
+                ))}
+              </div>
+            )}
+            {Array.isArray(modalContent.data?.documents) && modalContent.data.documents.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-slate-700">Dokumen Terlampir:</p>
+                {modalContent.data.documents.map((doc, i) => (
+                  <a key={i} href={typeof doc === 'string' ? doc : doc.url} target="_blank" rel="noreferrer" className="block text-xs font-bold text-sky-700 hover:underline">
+                    {(typeof doc === 'object' && (doc.title || doc.name)) || `Dokumen #${i + 1}`} →
+                  </a>
+                ))}
+              </div>
+            )}
+            {modalContent.data?.detail_url && (
+              <a href={modalContent.data.detail_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-700">
+                <ExternalLink className="h-3.5 w-3.5" /> Buka Siaran Pers Resmi
+              </a>
+            )}
           </div>
         )}
       </Modal>

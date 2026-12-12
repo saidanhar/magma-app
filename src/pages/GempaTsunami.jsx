@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Activity, ExternalLink, Search, Waves } from 'lucide-react'
+import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet'
+import { Activity, ExternalLink, MapPin, Search, Waves } from 'lucide-react'
 import {
   filterEarthquake,
   getBmkgEarthquakes,
@@ -10,6 +11,13 @@ import {
 import { useAsync } from '../hooks/useAsync'
 import { formatDateTime } from '../lib/levels'
 import { DataUnavailable, EmptyState, Loading, Modal, Pagination } from '../components/Status'
+
+function parseBmkgCoords(coordStr) {
+  if (!coordStr) return null
+  const [la, ln] = String(coordStr).split(',').map(Number)
+  if (!Number.isFinite(la) || !Number.isFinite(ln)) return null
+  return [la, ln]
+}
 
 export default function GempaTsunami() {
   const [page, setPage] = useState(1)
@@ -30,6 +38,7 @@ export default function GempaTsunami() {
 
   const bmkgData = bmkg.data
   const latestBmkg = bmkgData?.latest
+  const bmkgPoint = parseBmkgCoords(latestBmkg?.Coordinates)
 
   return (
     <div className="space-y-6">
@@ -81,17 +90,44 @@ export default function GempaTsunami() {
                   <p className="text-xs font-semibold text-slate-700">Dirasakan (MMI): {latestBmkg.Dirasakan}</p>
                 )}
               </div>
-              {latestBmkg.Shakemap && !shakemapError && (
+              {bmkgData.shakemapAvailable && bmkgData.shakemapUrl && !shakemapError ? (
                 <div className="overflow-hidden rounded-2xl border border-white/80 bg-white/90">
                   <img
-                    src={`https://data.bmkg.go.id/DataMKG/TEWS/${latestBmkg.Shakemap}`}
+                    src={bmkgData.shakemapUrl}
                     alt="Peta Guncangan BMKG"
-                    referrerPolicy="no-referrer"
                     onError={() => setShakemapError(true)}
                     className="h-full max-h-56 w-full object-contain"
                   />
                 </div>
-              )}
+              ) : bmkgPoint ? (
+                <div className="flex flex-col overflow-hidden rounded-2xl border border-white/80 bg-white/90 shadow-xs">
+                  <div className="flex items-center justify-between border-b border-slate-200/70 bg-slate-50/80 px-3 py-1.5 text-[11px] font-bold text-slate-700">
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="h-3.5 w-3.5 text-sky-600" />
+                      Peta Episentrum BMKG
+                    </span>
+                    <span className="font-mono text-slate-500">{latestBmkg.Coordinates}</span>
+                  </div>
+                  <div className="h-44 w-full sm:h-full sm:min-h-[180px]">
+                    <MapContainer center={bmkgPoint} zoom={6} scrollWheelZoom={false} className="h-full w-full">
+                      <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                      <CircleMarker
+                        center={bmkgPoint}
+                        radius={11}
+                        pathOptions={{ color: '#0284c7', fillColor: '#ef4444', fillOpacity: 0.7 }}
+                      >
+                        <Popup>
+                          <div className="text-xs">
+                            <p className="font-bold">Gempa BMKG M {latestBmkg.Magnitude}</p>
+                            <p>{latestBmkg.Wilayah}</p>
+                            <p>{latestBmkg.Kedalaman}</p>
+                          </div>
+                        </Popup>
+                      </CircleMarker>
+                    </MapContainer>
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
@@ -234,7 +270,15 @@ export default function GempaTsunami() {
         {detail && (
           <div className="space-y-4 text-sm">
             {detail.thumbnail && (
-              <img src={detail.thumbnail} alt="Peta Kajian Gempa" referrerPolicy="no-referrer" className="aspect-video w-full rounded-2xl object-cover" />
+              <img
+                src={detail.thumbnail}
+                alt="Peta Kajian Gempa"
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none'
+                }}
+                className="aspect-video w-full rounded-2xl object-cover"
+              />
             )}
             <dl className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-3 text-xs sm:grid-cols-4">
               <div><dt className="text-slate-500">Magnitudo</dt><dd className="font-bold">M {detail.magnitude}</dd></div>

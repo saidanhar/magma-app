@@ -97,7 +97,7 @@ export default function NotificationDrawer({ open, onClose, pushData, onRefresh 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-md" onClick={onClose}>
       <div
-        className="flex h-full w-full max-w-md flex-col border-l border-white/80 bg-white/88 shadow-2xl backdrop-blur-2xl"
+        className="animate-modal-pop flex h-full w-full max-w-md flex-col border-l border-white/80 bg-white/92 shadow-2xl backdrop-blur-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-200/70 px-5 py-4">

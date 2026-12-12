@@ -335,21 +335,58 @@ export default function DetailGunung() {
         )}
         {modalContent?.kind === 'ven' && (
           <div className="space-y-3 text-sm">
+            <p className="text-xs text-slate-500">
+              {modalContent.data?.local_datetime} {modalContent.data?.time_zone} · {modalContent.data?.tingkat_aktivitas} · Pelapor: {modalContent.data?.pelapor}
+            </p>
             {modalContent.data?.foto && <img src={modalContent.data.foto} alt="Letusan" referrerPolicy="no-referrer" className="aspect-video w-full rounded-2xl object-cover" />}
             <p>{modalContent.data?.deskripsi?.visual}</p>
             <p className="text-xs text-slate-600">{modalContent.data?.deskripsi?.instrumental}</p>
             <div className="rounded-xl bg-amber-50 p-3 text-xs whitespace-pre-line">{modalContent.data?.rekomendasi}</div>
+            {modalContent.data?.share?.url && (
+              <a href={modalContent.data.share.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-sky-700">
+                <ExternalLink className="h-3.5 w-3.5" /> Buka di MAGMA
+              </a>
+            )}
           </div>
         )}
         {modalContent?.kind === 'vona' && (
           <div className="space-y-3 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-extrabold">Notice #{modalContent.data?.noticenumber}</p>
+              <VonaBadge code={modalContent.data?.cu_code} />
+            </div>
             <p className="font-bold">{modalContent.data?.vas}</p>
             <p>{modalContent.data?.description}</p>
-            {modalContent.data?.remarks && <p className="text-xs text-slate-600">{modalContent.data.remarks}</p>}
+            {modalContent.data?.remarks && <p className="text-xs text-slate-600">Remarks: {modalContent.data.remarks}</p>}
+            <dl className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-3 text-xs">
+              <div><dt className="text-slate-500">Issued UTC</dt><dd className="font-mono">{modalContent.data?.issued_utc || modalContent.data?.issued}</dd></div>
+              <div><dt className="text-slate-500">Tinggi Abu ASL/Summit</dt><dd className="font-bold">{modalContent.data?.vch_asl}m / {modalContent.data?.vch_summit}m</dd></div>
+            </dl>
+            {modalContent.data?.share?.url && (
+              <a href={modalContent.data.share.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-sky-700">
+                <ExternalLink className="h-3.5 w-3.5" /> Buka di MAGMA
+              </a>
+            )}
           </div>
         )}
-        {modalContent?.kind === 'cctv' && <img src={modalContent.data?.urls?.[0]} alt={modalContent.data?.id} referrerPolicy="no-referrer" className="w-full rounded-2xl" />}
-        {modalContent?.kind === 'seismik' && <img src={modalContent.data?.preview?.url} alt={modalContent.data?.scnl} referrerPolicy="no-referrer" className="w-full rounded-2xl" />}
+        {modalContent?.kind === 'cctv' && (
+          <div className="space-y-3">
+            {(modalContent.data?.urls || []).map((u, idx) => (
+              <img key={idx} src={u} alt={`${modalContent.data?.id}-${idx}`} referrerPolicy="no-referrer" className="w-full rounded-2xl" />
+            ))}
+            <p className="text-xs text-slate-600">
+              Stasiun: {modalContent.data?.station || '-'} · Sensor: {modalContent.data?.sensor || '-'} · Diambil: {formatDateTime(modalContent.data?.captured_at)} · Hit: {modalContent.data?.hit ?? 0}
+            </p>
+          </div>
+        )}
+        {modalContent?.kind === 'seismik' && (
+          <div className="space-y-3">
+            <img src={modalContent.data?.preview?.url} alt={modalContent.data?.scnl} referrerPolicy="no-referrer" className="w-full rounded-2xl" />
+            <p className="font-mono text-xs text-slate-600">
+              SCNL: {modalContent.data?.scnl} · Stasiun: {modalContent.data?.station} · Channel: {modalContent.data?.channel} · Network: {modalContent.data?.network} · Hit: {modalContent.data?.hit ?? 0}
+            </p>
+          </div>
+        )}
       </Modal>
     </div>
   )

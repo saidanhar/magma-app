@@ -746,6 +746,9 @@ export default function Peta() {
                 <div className="rounded-2xl border border-slate-200 p-3.5">
                   <p className="font-extrabold text-slate-900">Gempa Bumi &amp; Tsunami</p>
                   <p className="mt-1 text-slate-700">{d.earthquake ? d.earthquake.kelas : 'Di luar zona KRB gempa'}</p>
+                  {d.earthquake?.namobj && (
+                    <p className="mt-0.5 text-xs text-slate-600">{d.earthquake.namobj}</p>
+                  )}
                   <p className="mt-1 font-bold text-slate-900">
                     Tsunami: {d.tsunami ? 'Dalam Zona Rawan Tsunami' : 'Di luar zona tsunami'}
                   </p>

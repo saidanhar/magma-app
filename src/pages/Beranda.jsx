@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet'
 import {
   Activity,
+  ArrowRight,
   BookOpen,
   CheckCircle2,
   Compass,
@@ -143,22 +144,27 @@ export default function Beranda() {
       <section className="glass-card rounded-3xl p-5 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="glass-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-extrabold text-sky-900">
-            <ShieldAlert className="h-4 w-4 text-sky-600" />
+            <span className="relative flex h-2.5 w-2.5 items-center justify-center">
+              <span className="animate-radar absolute inline-flex h-full w-full rounded-full bg-sky-500 opacity-75" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-sky-600" />
+            </span>
+            <ShieldAlert className="h-3.5 w-3.5 text-sky-600" />
             <span>Pemeriksaan Keselamatan Geologi</span>
           </span>
           <div className="flex items-center gap-2">
             <Link
               to="/riwayat"
-              className="glass-pill inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-bold text-slate-700 hover:bg-white"
+              className="group inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-sky-200/80 bg-gradient-to-b from-white to-sky-50/80 px-3.5 py-1 text-xs font-extrabold text-slate-700 shadow-xs transition-all duration-200 hover:border-sky-300 hover:shadow-md active:scale-95"
             >
-              <History className="h-3.5 w-3.5" />
+              <History className="h-3.5 w-3.5 text-sky-700 transition-transform duration-300 group-hover:-rotate-12" />
               <span>Riwayat</span>
             </Link>
             <button
+              type="button"
               onClick={() => setShowGuide(true)}
-              className="glass-pill inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-bold text-sky-800 hover:bg-white"
+              className="group inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-sky-200/80 bg-gradient-to-b from-white to-sky-50/80 px-3.5 py-1 text-xs font-extrabold text-sky-800 shadow-xs transition-all duration-200 hover:border-sky-300 hover:shadow-md active:scale-95"
             >
-              <HelpCircle className="h-4 w-4" />
+              <HelpCircle className="h-3.5 w-3.5 text-sky-600 transition-transform duration-200 group-hover:scale-110" />
               <span>Panduan 3 Langkah</span>
             </button>
           </div>
@@ -264,17 +270,18 @@ export default function Beranda() {
 
               <div className="space-y-2.5">
                 <button
+                  type="button"
                   onClick={handleCheckMyGps}
-                  className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sky-600 to-blue-700 px-5 py-3 text-base font-extrabold text-white shadow-lg shadow-sky-600/25 transition hover:brightness-110"
+                  className="cta-sheen group relative inline-flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-sky-600 via-sky-700 to-blue-700 px-5 py-3 text-base font-extrabold text-white shadow-lg shadow-sky-700/25 ring-1 ring-inset ring-white/20 transition-all duration-200 hover:shadow-xl hover:brightness-105 active:scale-[0.98]"
                 >
-                  <Crosshair className="h-5 w-5" />
+                  <Crosshair className="h-5 w-5 transition-transform duration-300 group-hover:rotate-45 group-hover:scale-110" />
                   <span>Cek Lokasi Saya Sekarang</span>
                 </button>
                 <Link
                   to={`/peta?lat=${coords.lat}&lng=${coords.lng}`}
-                  className="glass-pill inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-2 text-sm font-bold text-slate-800 hover:bg-white"
+                  className="group inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-sky-200/80 bg-gradient-to-b from-white to-sky-50/80 px-4 py-2 text-sm font-extrabold text-sky-900 shadow-xs transition-all duration-200 hover:border-sky-300 hover:shadow-md active:scale-[0.98]"
                 >
-                  <Compass className="h-4 w-4" />
+                  <Compass className="h-4 w-4 text-sky-700 transition-transform duration-300 group-hover:rotate-45" />
                   <span>Pilih Titik di Peta</span>
                 </Link>
               </div>
@@ -307,10 +314,11 @@ export default function Beranda() {
                 const isSelected = selectedLevel === lvl
                 return (
                   <button
+                    type="button"
                     key={lvl}
                     onClick={() => setSelectedLevel(isSelected ? null : lvl)}
-                    className={`rounded-3xl border-2 p-4 text-left backdrop-blur-md transition hover:shadow-md ${meta.bg} ${
-                      isSelected ? 'ring-2 ring-slate-900' : ''
+                    className={`group cursor-pointer rounded-3xl border-2 p-4 text-left backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] ${meta.bg} ${
+                      isSelected ? 'ring-2 ring-slate-900 shadow-md' : ''
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -325,7 +333,7 @@ export default function Beranda() {
             </div>
 
             {selectedLevelGroup && (
-              <div className="glass-card rounded-3xl p-5">
+              <div className="glass-card animate-tab-reveal rounded-3xl p-5">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm font-extrabold text-slate-900">
                     Gunung Api {LEVELS[selectedLevel]?.label} ({selectedLevelGroup.jumlah})
@@ -456,6 +464,20 @@ export default function Beranda() {
             ) : (
               <div className="mt-3 space-y-2.5 text-sm">
                 <div className="rounded-2xl border border-white/70 bg-white/65 p-3">
+                  <p className="text-xs font-bold uppercase text-slate-500">Gunung Api Terkini</p>
+                  <p className="font-bold text-slate-900">
+                    {highlights.data?.gunung_api?.lokasi ||
+                      highlights.data?.gunung_api?.judul ||
+                      highlights.data?.gunung_api?.nama ||
+                      'Belum ada data'}
+                  </p>
+                  {highlights.data?.gunung_api?.date && (
+                    <p className="text-xs text-slate-500">
+                      {highlights.data.gunung_api.date} {highlights.data.gunung_api.zone || ''}
+                    </p>
+                  )}
+                </div>
+                <div className="rounded-2xl border border-white/70 bg-white/65 p-3">
                   <p className="text-xs font-bold uppercase text-slate-500">Gerakan Tanah Terkini</p>
                   <p className="font-bold text-slate-900">{highlights.data?.gerakan_tanah?.lokasi || 'Belum ada data'}</p>
                   {highlights.data?.gerakan_tanah?.date && (
@@ -523,10 +545,11 @@ export default function Beranda() {
           </div>
           <Link
             to="/peta"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-slate-900 px-4 py-2 text-sm font-bold text-white shadow-md hover:bg-slate-800"
+            className="cta-sheen group relative inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-sky-950 to-slate-900 px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-slate-900/20 ring-1 ring-inset ring-white/15 transition-all duration-200 hover:shadow-xl active:scale-[0.98] sm:w-auto"
           >
-            <MapPin className="h-4 w-4" />
+            <MapPin className="h-4 w-4 text-sky-400 transition-transform duration-200 group-hover:scale-110" />
             <span>Buka Peta Lengkap</span>
+            <ArrowRight className="h-4 w-4 text-sky-300 transition-transform duration-200 group-hover:translate-x-1" />
           </Link>
         </div>
 
@@ -602,16 +625,19 @@ export default function Beranda() {
               <Link
                 key={card.to}
                 to={card.to}
-                className="glass-card glass-card-hover flex flex-col justify-between rounded-3xl p-5"
+                className="glass-card glass-card-hover group flex flex-col justify-between rounded-3xl p-5 active:scale-[0.98]"
               >
                 <div>
-                  <div className={`inline-flex rounded-2xl p-3 ${card.accent}`}>
+                  <div className={`inline-flex rounded-2xl p-3 transition-transform duration-200 group-hover:scale-110 ${card.accent}`}>
                     <Icon className="h-6 w-6" />
                   </div>
                   <h3 className="mt-4 text-lg font-extrabold text-slate-900">{card.title}</h3>
                   <p className="mt-1 text-sm leading-relaxed text-slate-600">{card.desc}</p>
                 </div>
-                <span className="mt-4 text-sm font-bold text-sky-700">Buka halaman →</span>
+                <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-sky-700">
+                  <span>Buka halaman</span>
+                  <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                </span>
               </Link>
             )
           })}
