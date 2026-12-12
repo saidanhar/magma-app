@@ -4,14 +4,17 @@ import { useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
   BookmarkPlus,
+  Compass,
   Crosshair,
   HeartHandshake,
+  Info,
   Layers,
   MapPin,
   MessageCircle,
   Mountain,
   Navigation,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Volume2,
@@ -133,7 +136,6 @@ export default function Peta() {
       .catch((error) => setHasil({ data: null, loading: false, error }))
   }
 
-  // Sync with URL query params or Demo Juri scenario changes
   useEffect(() => {
     const qLat = searchParams.get('lat')
     const qLng = searchParams.get('lng')
@@ -204,7 +206,6 @@ export default function Peta() {
     setSaveMsg('Ditambahkan ke Radar Pantau Keluarga!')
   }
 
-  // Nearest volcano + Wind-Aware Evacuation for the active map point
   const activePoint = useMemo(
     () => point || [effectiveCoords.lat, effectiveCoords.lng],
     [point, effectiveCoords.lat, effectiveCoords.lng],
@@ -272,7 +273,6 @@ export default function Peta() {
     isEmergency: Number(nearestVolcano?.ga_status || 1) >= 4,
   })
 
-  // Merge volcanoes with active scenario override if Demo Juri is active
   const mergedMapVolcanoes = useMemo(() => {
     const raw = mapVolcanoes.data?.volcanoes || []
     if (demoMode === 'live' || !activeScenario.volcanoOverride) return raw
@@ -302,7 +302,7 @@ export default function Peta() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
-            Peta Jalur Evakuasi &amp; Arah Angin Abu
+            Peta Jalur Evakuasi & Arah Angin Abu
           </h1>
           <p className="mt-1 text-base text-slate-600">
             Ketuk titik mana saja di peta untuk mengecek zona bahaya, kerucut sebaran abu vulkanik, dan rute posko yang melawan arah angin.
@@ -333,7 +333,7 @@ export default function Peta() {
         <div className="space-y-2">
           <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase text-slate-500">
             <Layers className="h-4 w-4 text-sky-700" />
-            <span>Lapisan Peta &amp; Evakuasi</span>
+            <span>Lapisan Peta & Evakuasi</span>
           </p>
           <div className="flex flex-wrap gap-3 text-sm font-semibold text-slate-700">
             <label className="inline-flex min-h-[36px] items-center gap-2">
@@ -346,7 +346,7 @@ export default function Peta() {
             </label>
             <label className="inline-flex min-h-[36px] items-center gap-2">
               <input type="checkbox" checked={showShelters} onChange={(e) => setShowShelters(e.target.checked)} />
-              <span>Rute &amp; Posko Aman</span>
+              <span>Rute & Posko Aman</span>
             </label>
             <label className="inline-flex min-h-[36px] items-center gap-2">
               <input type="checkbox" checked={showFamily} onChange={(e) => setShowFamily(e.target.checked)} />
@@ -423,7 +423,7 @@ export default function Peta() {
 
       {/* Map + Result + Wind-Aware Evacuation Panel */}
       <div className="grid gap-5 lg:grid-cols-3">
-        <div className="min-w-0 space-y-3 lg:col-span-2">
+        <div className="min-w-0 space-y-4 lg:col-span-2">
           {/* Quick Volcano Chips + Map Legend */}
           <div className="glass-card rounded-3xl p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -457,9 +457,10 @@ export default function Peta() {
             )}
           </div>
 
+          {/* Interactive Leaflet Map */}
           <div className="glass-card overflow-hidden rounded-3xl p-1">
             <MapContainer center={activePoint} zoom={10} className="h-[55vh] min-h-[380px] w-full lg:h-[68vh]">
-              <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+              <TileLayer attribution="© OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
 
               {showWms && (
                 <WMSTileLayer
@@ -559,6 +560,127 @@ export default function Peta() {
                 </CircleMarker>
               )}
             </MapContainer>
+          </div>
+
+          {/* KARTU TELEMETRI CEPAT & LEGENDA SIMBOL PETA (PENGISI RUANG BAWAH PETA) */}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="glass-card rounded-2xl p-4">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-slate-500">
+                <Wind className="h-4 w-4 text-sky-600" />
+                <span>Arah & Laju Angin</span>
+              </div>
+              <p className="mt-1.5 text-lg font-extrabold text-slate-900">
+                Ke {mapEvacPlan?.plumeToLabel || '-'}
+              </p>
+              <p className="mt-0.5 text-xs font-medium text-slate-600">
+                Kecepatan {activeWind.windSpeedKmh} km/jam (dari {mapEvacPlan?.windFromLabel || '-'})
+              </p>
+            </div>
+
+            <div className="glass-card rounded-2xl p-4">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-slate-500">
+                <Mountain className="h-4 w-4 text-orange-600" />
+                <span>Jarak ke Kawah</span>
+              </div>
+              <p className="mt-1.5 text-lg font-extrabold text-slate-900">
+                {mapEvacPlan?.userDistFromVolcano ?? '-'} km
+              </p>
+              <p className="mt-0.5 truncate text-xs font-medium text-slate-600">
+                Dari G. {nearestVolcano?.ga_nama_gapi || '-'} ({LEVELS[nearestVolcano?.ga_status || 1]?.short})
+              </p>
+            </div>
+
+            <div className="glass-card rounded-2xl p-4">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-slate-500">
+                <Compass className="h-4 w-4 text-emerald-600" />
+                <span>Posko Aman Terdekat</span>
+              </div>
+              <p className="mt-1.5 text-lg font-extrabold text-emerald-700">
+                {mapEvacPlan?.bestShelter ? `${mapEvacPlan.bestShelter.distFromUser} km` : '-'}
+              </p>
+              <p className="mt-0.5 truncate text-xs font-medium text-slate-600">
+                {mapEvacPlan?.bestShelter
+                  ? `±${mapEvacPlan.bestShelter.motorMins} mnt motor · ${mapEvacPlan.bestShelter.name}`
+                  : 'Ketuk titik peta untuk rute'}
+              </p>
+            </div>
+          </div>
+
+          {/* LEGENDA SIMBOL & PANDUAN BACA JALUR EVAKUASI */}
+          <div className="glass-card rounded-3xl p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                <Info className="h-4 w-4 text-sky-700" />
+                <span>Panduan Simbol & Jalur Evakuasi Peta</span>
+              </h3>
+              <span className="text-xs font-semibold text-slate-500">
+                Ketuk mana saja di peta untuk memindahkan titik pemeriksaan
+              </span>
+            </div>
+
+            <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
+                <span className="h-4 w-4 shrink-0 rounded-full border-2 border-slate-900 bg-blue-700" />
+                <div>
+                  <p className="font-extrabold text-slate-900">Titik Biru (Posisi Anda)</p>
+                  <p className="text-slate-600">Koordinat aktif yang sedang diperiksa</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
+                <span className="h-4 w-4 shrink-0 rounded-md bg-emerald-600" />
+                <div>
+                  <p className="font-extrabold text-slate-900">Pin Posko Aman</p>
+                  <p className="text-slate-600">Titik kumpul aman di luar arah angin abu</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
+                <span className="w-5 shrink-0 border-t-2 border-dashed border-emerald-600" />
+                <div>
+                  <p className="font-extrabold text-slate-900">Garis Putus Hijau</p>
+                  <p className="text-slate-600">Jalur rekomendasi menuju posko terdekat</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
+                <span className="h-4 w-4 shrink-0 rounded-sm border border-amber-700 bg-amber-400/50" />
+                <div>
+                  <p className="font-extrabold text-slate-900">Kerucut Sebaran Abu</p>
+                  <p className="text-slate-600">Area proyeksi arah tiupan abu vulkanik</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
+                <span className="h-4 w-4 shrink-0 rounded-full bg-rose-600" />
+                <div>
+                  <p className="font-extrabold text-slate-900">Radar Keluarga</p>
+                  <p className="text-slate-600">Titik rumah orang tua / anggota keluarga</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
+                <span className="h-4 w-4 shrink-0 rounded-full border border-sky-700 bg-sky-400/60" />
+                <div>
+                  <p className="font-extrabold text-slate-900">Lingkaran Gempa / Longsor</p>
+                  <p className="text-slate-600">Titik kejadian gempa BMKG & gerakan tanah</p>
+                </div>
+              </div>
+            </div>
+
+            <div
+              className={`mt-3.5 flex items-start gap-2.5 rounded-2xl border p-3.5 text-xs ${
+                mapEvacPlan?.userInAshCone
+                  ? 'border-amber-300 bg-amber-50 text-amber-950'
+                  : 'border-emerald-200 bg-emerald-50/70 text-emerald-950'
+              }`}
+            >
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+              <p className="leading-relaxed">
+                <strong>Catatan Keselamatan:</strong> Saat terjadi hujan abu vulkanik, selalu bergerak{' '}
+                <strong>menyamping atau melawan arah angin</strong> (menjauhi kerucut kuning di peta), gunakan masker basah/N95 serta kacamata pelindung, dan hindari lembah sungai yang berhulu di puncak gunung.
+              </p>
+            </div>
           </div>
         </div>
 
@@ -744,7 +866,7 @@ export default function Peta() {
                 </div>
 
                 <div className="rounded-2xl border border-slate-200 p-3.5">
-                  <p className="font-extrabold text-slate-900">Gempa Bumi &amp; Tsunami</p>
+                  <p className="font-extrabold text-slate-900">Gempa Bumi & Tsunami</p>
                   <p className="mt-1 text-slate-700">{d.earthquake ? d.earthquake.kelas : 'Di luar zona KRB gempa'}</p>
                   {d.earthquake?.namobj && (
                     <p className="mt-0.5 text-xs text-slate-600">{d.earthquake.namobj}</p>
