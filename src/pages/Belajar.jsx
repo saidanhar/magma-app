@@ -183,6 +183,15 @@ export default function Belajar() {
     )
   }, [allEncyclopediaVolcanoes, searchText])
 
+  const hasActiveFilter =
+    selectedProvince !== 'semua' || statusFilter !== 'semua' || searchText.trim() !== ''
+
+  const handleResetFilters = () => {
+    setSelectedProvince('semua')
+    setStatusFilter('semua')
+    setSearchText('')
+  }
+
   const story = STORIES[0]
   const page = story.pages[pageIdx]
   const currentQ = QUIZ[quizIdx]
@@ -234,8 +243,9 @@ export default function Belajar() {
           return (
             <button
               key={t.id}
+              type="button"
               onClick={() => setMainTab(t.id)}
-              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-2xl px-4 py-2 text-sm font-bold transition ${
+              className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 rounded-2xl px-4 py-2 text-sm font-bold transition ${
                 mainTab === t.id
                   ? 'bg-gradient-to-r from-sky-700 to-cyan-600 text-white shadow-md shadow-sky-900/15'
                   : 'glass-card text-slate-700 hover:bg-white/90'
@@ -327,6 +337,25 @@ export default function Belajar() {
             </div>
           )}
 
+          {/* Compact Summary & Quick Reset */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs font-bold text-slate-600">
+            <span>
+              Menampilkan <span className="text-slate-900">{filteredEncyclopedia.length}</span> dari{' '}
+              <span className="text-slate-900">{allEncyclopediaVolcanoes.length}</span> gunung api
+              {selectedProvInfo ? ` di ${selectedProvInfo.name}` : ' seluruh Indonesia'}
+            </span>
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="glass-pill inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-extrabold text-sky-800 hover:bg-white"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Reset Filter</span>
+              </button>
+            )}
+          </div>
+
           {/* Volcano Cards Grid */}
           {filteredEncyclopedia.length === 0 ? (
             <div className="glass-card rounded-3xl border border-dashed border-slate-300/80 p-8 text-center">
@@ -385,8 +414,9 @@ export default function Belajar() {
 
                       <div className="flex gap-2">
                         <button
+                          type="button"
                           onClick={() => setDetailVolcano(v)}
-                          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-700 px-3 text-xs font-extrabold text-white hover:bg-sky-600"
+                          className="inline-flex min-h-[40px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-sky-700 px-3 text-xs font-extrabold text-white transition hover:bg-sky-600"
                         >
                           <History className="h-3.5 w-3.5" />
                           <span>Lihat Sejarah &amp; Data</span>
@@ -465,8 +495,9 @@ export default function Belajar() {
               {filteredTimelineItems.map((v) => (
                 <button
                   key={v.id}
+                  type="button"
                   onClick={() => setDetailVolcano(v)}
-                  className="glass-card glass-card-hover flex flex-col justify-between rounded-3xl p-4 text-left hover:border-sky-400/70"
+                  className="glass-card glass-card-hover flex cursor-pointer flex-col justify-between rounded-3xl p-4 text-left hover:border-sky-400/70"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
@@ -504,13 +535,15 @@ export default function Belajar() {
               {[1, 2, 3, 4].map((lvl) => {
                 const info = LEVELS[lvl]
                 return (
-                  <div key={lvl} className={`rounded-2xl border-2 p-5 ${info.bg}`}>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-extrabold uppercase">Level {lvl}</span>
-                      <span className={`h-4 w-4 rounded-full ${info.dot}`} />
+                  <div key={lvl} className={`flex flex-col justify-between rounded-2xl border-2 p-5 ${info.bg}`}>
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-extrabold uppercase">Level {lvl}</span>
+                        <span className={`h-4 w-4 rounded-full ${info.dot}`} />
+                      </div>
+                      <h3 className="mt-2 text-lg font-extrabold">{info.label}</h3>
+                      <p className="mt-2 text-sm font-semibold">{LEVEL_PLAIN_LANGUAGE[lvl]}</p>
                     </div>
-                    <h3 className="mt-2 text-lg font-extrabold">{info.label}</h3>
-                    <p className="mt-2 text-sm font-semibold">{LEVEL_PLAIN_LANGUAGE[lvl]}</p>
                     <div className="mt-3 rounded-xl bg-white/85 p-3 text-xs font-bold text-slate-900">
                       Langkah Warga: {info.action}
                     </div>
@@ -717,20 +750,26 @@ export default function Belajar() {
 
             <div>
               <h4 className="text-sm font-extrabold text-slate-900">Sejarah Letusan dari Masa ke Masa:</h4>
-              <div className="mt-3 space-y-3 border-l-2 border-orange-300 pl-4">
-                {(detailVolcano.eruptionHistory || []).map((h, idx) => (
-                  <div key={idx} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-extrabold text-slate-900">{h.year}</span>
-                      <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-orange-900">
-                        {h.vei}
-                      </span>
+              {(detailVolcano.eruptionHistory || []).length === 0 ? (
+                <p className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
+                  Belum ada catatan letusan historis yang terdokumentasi.
+                </p>
+              ) : (
+                <div className="mt-3 space-y-3 border-l-2 border-orange-300 pl-4">
+                  {detailVolcano.eruptionHistory.map((h, idx) => (
+                    <div key={idx} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-extrabold text-slate-900">{h.year}</span>
+                        <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-orange-900">
+                          {h.vei}
+                        </span>
+                      </div>
+                      <p className="mt-1 font-extrabold text-slate-900">{h.title}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-700">{h.impact}</p>
                     </div>
-                    <p className="mt-1 font-extrabold text-slate-900">{h.title}</p>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-700">{h.impact}</p>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {Number.isFinite(detailVolcano.lat) && Number.isFinite(detailVolcano.lng) && (

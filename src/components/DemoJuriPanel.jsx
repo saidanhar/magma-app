@@ -1,5 +1,7 @@
+import { createPortal } from 'react-dom'
 import { CheckCircle2, Flame, Radio, ShieldCheck, Sparkles, Volume2, VolumeX, Wind, X } from 'lucide-react'
 import { useSigap } from '../context/useSigap'
+import { useOverlayEffects } from '../hooks/useOverlayEffects'
 import { DEMO_SCENARIOS } from '../lib/scenarios'
 
 const SCENARIO_ORDER = ['live', 'normal', 'waspada', 'kritis']
@@ -16,11 +18,15 @@ export default function DemoJuriPanel() {
     stopAllAudio,
   } = useSigap()
 
-  if (!demoPanelOpen) return null
+  useOverlayEffects(demoPanelOpen, () => setDemoPanelOpen(false))
 
-  return (
+  if (!demoPanelOpen || typeof document === 'undefined') return null
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/65 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/65 p-0 backdrop-blur-xs sm:items-center sm:p-4"
       onClick={() => setDemoPanelOpen(false)}
     >
       <div
@@ -125,6 +131,7 @@ export default function DemoJuriPanel() {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

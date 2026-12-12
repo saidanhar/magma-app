@@ -171,15 +171,15 @@
 }
 
 .animate-page-enter {
-  animation: pageEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pageEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-slide-right {
-  animation: slideInFromRight 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: slideInFromRight 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-slide-left {
-  animation: slideInFromLeft 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: slideInFromLeft 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-modal-pop {
@@ -187,7 +187,7 @@
 }
 
 .animate-tab-reveal {
-  animation: tabReveal 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tabReveal 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-radar {

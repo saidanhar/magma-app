@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowRight, Bell, CheckCircle2, MapPin, ShieldCheck, X } from 'lucide-react'
+import { useOverlayEffects } from '../hooks/useOverlayEffects'
 
 const STEPS = [
   {
@@ -24,21 +26,32 @@ const STEPS = [
 
 export default function OnboardingGuide({ open, onClose }) {
   const [stepIdx, setStepIdx] = useState(0)
-  if (!open) return null
+  useOverlayEffects(open, onClose)
+
+  if (!open || typeof document === 'undefined') return null
 
   const current = STEPS[stepIdx]
   const Icon = current.icon
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-md sm:items-center sm:p-4">
-      <div className="animate-modal-pop w-full max-w-lg rounded-t-3xl border border-white/85 bg-white/92 p-6 shadow-2xl backdrop-blur-2xl sm:rounded-3xl">
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-md sm:items-center sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="animate-modal-pop max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border border-white/85 bg-white/95 p-6 shadow-2xl backdrop-blur-2xl sm:rounded-3xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
           <span className="rounded-full bg-sky-100/90 px-3.5 py-1 text-xs font-extrabold text-sky-900">
             Panduan 3 Langkah · {stepIdx + 1} dari 3
           </span>
           <button
+            type="button"
             onClick={onClose}
-            className="glass-pill inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-bold text-slate-700 hover:bg-white"
+            className="glass-pill inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-bold text-slate-700 hover:bg-white"
           >
             <X className="h-4 w-4" />
             <span>Lewati</span>
@@ -90,6 +103,7 @@ export default function OnboardingGuide({ open, onClose }) {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

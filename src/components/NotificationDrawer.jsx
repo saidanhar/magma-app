@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertTriangle, Bell, BellOff, RefreshCw, X } from 'lucide-react'
 import { subscribePush, triggerNotificationCheck, unsubscribePush } from '../api/client'
+import { useOverlayEffects } from '../hooks/useOverlayEffects'
 import { formatDateTime } from '../lib/levels'
 
 function urlBase64ToUint8Array(base64String) {
@@ -19,7 +21,9 @@ export default function NotificationDrawer({ open, onClose, pushData, onRefresh 
     () => typeof Notification !== 'undefined' && Notification.permission === 'granted',
   )
 
-  if (!open) return null
+  useOverlayEffects(open, onClose)
+
+  if (!open || typeof document === 'undefined') return null
 
   const handleEnablePush = async () => {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
@@ -94,8 +98,13 @@ export default function NotificationDrawer({ open, onClose, pushData, onRefresh 
 
   const history = pushData?.history || []
 
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-md" onClick={onClose}>
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[60] flex justify-end bg-slate-950/50 backdrop-blur-md"
+      onClick={onClose}
+    >
       <div
         className="animate-modal-pop flex h-full w-full max-w-md flex-col border-l border-white/80 bg-white/92 shadow-2xl backdrop-blur-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -183,6 +192,7 @@ export default function NotificationDrawer({ open, onClose, pushData, onRefresh 
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

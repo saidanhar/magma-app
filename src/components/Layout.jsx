@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
@@ -56,6 +56,7 @@ export default function Layout({ children, unreadCount = 0, onOpenNotifications 
   const [slideDir, setSlideDir] = useState('fade')
   const [scrubPos, setScrubPos] = useState(null)
   const [swipeDeltaX, setSwipeDeltaX] = useState(0)
+  const [snappingBack, setSnappingBack] = useState(false)
 
   const location = useLocation()
   const navigate = useNavigate()
@@ -63,6 +64,11 @@ export default function Layout({ children, unreadCount = 0, onOpenNotifications 
   const navTrackRef = useRef(null)
   const navTouchRef = useRef({ active: false, startX: 0, moved: false })
   const pageTouchRef = useRef({ active: false, startX: 0, startY: 0, locked: null })
+  const snapTimerRef = useRef(null)
+
+  useEffect(() => {
+    return () => clearTimeout(snapTimerRef.current)
+  }, [])
 
   const activeIndex = getActiveMenuIndex(location.pathname)
 
@@ -80,6 +86,9 @@ export default function Layout({ children, unreadCount = 0, onOpenNotifications 
             ? 'left'
             : 'fade'
         : 'fade')
+    clearTimeout(snapTimerRef.current)
+    setSnappingBack(false)
+    setSwipeDeltaX(0)
     setSlideDir(dir)
     navigate(target.to)
   }
@@ -128,6 +137,8 @@ export default function Layout({ children, unreadCount = 0, onOpenNotifications 
   const handleMainTouchStart = (e) => {
     if (activeIndex < 0 || e.touches?.length !== 1) return
     if (shouldIgnoreSwipe(e.target)) return
+    clearTimeout(snapTimerRef.current)
+    setSnappingBack(false)
     const t = e.touches[0]
     pageTouchRef.current = { active: true, startX: t.clientX, startY: t.clientY, locked: null }
   }
@@ -166,12 +177,21 @@ export default function Layout({ children, unreadCount = 0, onOpenNotifications 
       const step = swipeDeltaX < 0 ? 1 : -1
       const targetIdx = activeIndex + step
       if (targetIdx >= 0 && targetIdx < MENU_ITEMS.length) {
+        clearTimeout(snapTimerRef.current)
+        setSnappingBack(false)
         setSwipeDeltaX(0)
         goToMenuIndex(targetIdx, step > 0 ? 'right' : 'left')
         return
       }
     }
-    setSwipeDeltaX(0)
+    if (swipeDeltaX !== 0) {
+      setSnappingBack(true)
+      setSwipeDeltaX(0)
+      clearTimeout(snapTimerRef.current)
+      snapTimerRef.current = setTimeout(() => setSnappingBack(false), 260)
+    } else {
+      setSwipeDeltaX(0)
+    }
   }
 
   const topLinkClass = ({ isActive }) =>
@@ -203,8 +223,21 @@ export default function Layout({ children, unreadCount = 0, onOpenNotifications 
       ? MENU_ITEMS[activeIndex + (swipeDeltaX < 0 ? 1 : -1)] || null
       : null
 
+  const mainSwipeStyle =
+    swipeDeltaX !== 0
+      ? {
+          transform: `translate3d(${swipeDeltaX}px, 0, 0)`,
+          transition: 'none',
+        }
+      : snappingBack
+        ? {
+            transform: 'translate3d(0, 0, 0)',
+            transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }
+        : undefined
+
   return (
-    <div className="flex min-h-screen flex-col overflow-x-hidden text-slate-900">
+    <div className="flex min-h-screen flex-col overflow-x-clip text-slate-900">
       {/* Liquid Glass Top Navigation */}
       <header className="glass-surface sticky top-0 z-40 border-x-0 border-t-0">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
@@ -360,17 +393,13 @@ export default function Layout({ children, unreadCount = 0, onOpenNotifications 
         onTouchMove={handleMainTouchMove}
         onTouchEnd={handleMainTouchEnd}
         onTouchCancel={handleMainTouchEnd}
-        style={
-          swipeDeltaX !== 0
-            ? {
-                transform: `translate3d(${swipeDeltaX}px, 0, 0)`,
-                transition: 'none',
-              }
-            : {
-                transform: 'translate3d(0, 0, 0)',
-                transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
-              }
-        }
+        onTransitionEnd={(e) => {
+          if (e.target === e.currentTarget && e.propertyName === 'transform' && swipeDeltaX === 0) {
+            clearTimeout(snapTimerRef.current)
+            setSnappingBack(false)
+          }
+        }}
+        style={mainSwipeStyle}
         className={`${pageAnimClass} mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-28 sm:px-6 lg:pb-10`}
       >
         {children}
