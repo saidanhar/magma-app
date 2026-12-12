@@ -1,20 +1,24 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { MapContainer, TileLayer, WMSTileLayer, CircleMarker, Popup, useMap, useMapEvents } from 'react-leaflet'
 import { useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
-  BookmarkPlus,
+  ChevronDown,
   CircleDot,
   Compass,
   Crosshair,
+  ChevronRight,
   HeartHandshake,
   Info,
   Layers,
+  LoaderCircle,
+  Map as MapIcon,
   MapPin,
-  MessageCircle,
   Mountain,
   Navigation,
   RefreshCw,
+  Search,
+  Satellite,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -22,23 +26,21 @@ import {
   Volume2,
   VolumeX,
   Wind,
+  X,
 } from 'lucide-react'
 import {
   WMS_URL,
-  addWatchLocation,
   getBmkgEarthquakes,
   getEarthquakes,
   getGroundMovements,
   getLocationHazard,
   getMapLayers,
   getMapVolcanoes,
-  getWatchlist,
   recordLocationHistory,
-  removeWatchLocation,
 } from '../api/client'
 import { useAsync } from '../hooks/useAsync'
 import { useSigap } from '../context/useSigap'
-import { LEVELS, buildWhatsAppSafeUrl, formatDateTime } from '../lib/levels'
+import { LEVELS, formatDateTime } from '../lib/levels'
 import { computeWindAwareEvacuation, distanceKm, fetchWindForPoint } from '../lib/windRouting'
 import { buildVoiceMessage, speakGuidance, stopSpeech } from '../lib/voiceAlert'
 import { DataUnavailable, Loading } from '../components/Status'
@@ -46,19 +48,133 @@ import VolcanoMarkerLayer from '../components/VolcanoMarkerLayer'
 import WindCompassRose from '../components/WindCompassRose'
 import WindEvacuationLayer from '../components/WindEvacuationLayer'
 
-function MapController({ center, zoom = 10 }) {
+const SAVED_LOCATIONS_STORAGE_KEY = 'sigap_saved_family_locations_v1'
+
+function loadSavedLocations() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED_LOCATIONS_STORAGE_KEY) || '[]')
+    if (!Array.isArray(saved)) return []
+    return saved.filter(
+      (location) =>
+        location &&
+        typeof location.id === 'string' &&
+        typeof location.name === 'string' &&
+        typeof location.statusLabel === 'string' &&
+        Number.isFinite(Number(location.lat)) &&
+        Number.isFinite(Number(location.lng)) &&
+        (location.distanceKm === null || Number.isFinite(Number(location.distanceKm))),
+    )
+  } catch {
+    return []
+  }
+}
+
+function uniqueAddressParts(parts) {
+  return [...new Set(parts.map((part) => String(part || '').trim()).filter(Boolean))]
+}
+
+function normalizePhotonResults(features = []) {
+  return features
+    .map((feature, index) => {
+      const properties = feature.properties || {}
+      const street = uniqueAddressParts([properties.housenumber, properties.street]).join(' ')
+      const title = properties.name || street || properties.locality || properties.city || properties.county
+      const subtitle = uniqueAddressParts([
+        properties.district,
+        properties.county,
+        properties.city,
+        properties.locality,
+        properties.state,
+        properties.country,
+      ]).filter((part) => part !== title).join(', ')
+      const [lng, lat] = feature.geometry?.coordinates || []
+      return {
+        id: `photon-${properties.osm_id || index}`,
+        title,
+        subtitle,
+        label: uniqueAddressParts([title, subtitle]).join(', '),
+        lat: Number(lat),
+        lng: Number(lng),
+      }
+    })
+    .filter((result) => result.title && Number.isFinite(result.lat) && Number.isFinite(result.lng))
+}
+
+function normalizeNominatimResults(results = []) {
+  return results
+    .map((result, index) => {
+      const address = result.address || {}
+      const street = uniqueAddressParts([address.house_number, address.road]).join(' ')
+      const title =
+        street ||
+        result.name ||
+        address.amenity ||
+        address.village ||
+        address.town ||
+        address.city ||
+        address.county ||
+        result.display_name?.split(',')[0]
+      const subtitle = uniqueAddressParts([
+        address.city_district,
+        address.county,
+        address.state_district,
+        address.state,
+      ]).filter((part) => part !== title).join(', ') ||
+        uniqueAddressParts(result.display_name?.split(',').slice(1, 4) || []).join(', ')
+      const lat = Number(result.lat)
+      const lng = Number(result.lon)
+      return {
+        id: `nominatim-${result.place_id || index}`,
+        title,
+        subtitle,
+        label: uniqueAddressParts([title, subtitle]).join(', '),
+        lat,
+        lng,
+      }
+    })
+    .filter((result) => result.title && Number.isFinite(result.lat) && Number.isFinite(result.lng))
+}
+
+function MapController({ center, zoom = 10, exactZoom = false }) {
   const map = useMap()
   useEffect(() => {
     if (center && Number.isFinite(center[0]) && Number.isFinite(center[1])) {
-      map.setView(center, Math.max(map.getZoom(), zoom))
+      map.flyTo(center, exactZoom ? zoom : Math.max(map.getZoom(), zoom), {
+        animate: true,
+        duration: 1.2,
+      })
     }
-  }, [center, zoom, map])
+  }, [center, zoom, exactZoom, map])
+  return null
+}
+
+function RouteFocusController({ request }) {
+  const map = useMap()
+  useEffect(() => {
+    if (request) {
+      map.flyToBounds([request.start, request.end], {
+        padding: [48, 48],
+        maxZoom: 12,
+        duration: 1.2,
+      })
+    }
+  }, [request, map])
   return null
 }
 
 function ClickHandler({ onPick }) {
   useMapEvents({ click: (e) => onPick(e.latlng) })
   return null
+}
+
+function getNearestSafeShelter(shelters) {
+  return (
+    [...shelters]
+      .filter((shelter) => shelter.isUpwindSafe)
+      .sort((a, b) => a.distFromUser - b.distFromUser)[0] ||
+    shelters[0] ||
+    null
+  )
 }
 
 export default function Peta() {
@@ -71,8 +187,6 @@ export default function Peta() {
     effectiveVolcanoes,
     effectiveWind,
     evaluatedFamily,
-    addFamilyMember,
-    recordSafeReport,
   } = useSigap()
 
   const mapVolcanoes = useAsync(getMapVolcanoes, [])
@@ -80,21 +194,43 @@ export default function Peta() {
   const gms = useAsync(() => getGroundMovements(1), [])
   const bmkg = useAsync(getBmkgEarthquakes, [])
   const layersInfo = useAsync(getMapLayers, [])
-  const watchlist = useAsync(getWatchlist, [])
 
   const [point, setPoint] = useState([effectiveCoords.lat, effectiveCoords.lng])
   const [flyTo, setFlyTo] = useState(
     demoMode !== 'live' ? [effectiveCoords.lat, effectiveCoords.lng] : null,
   )
+  const [flyToZoom, setFlyToZoom] = useState(11)
+  const [flyToExactZoom, setFlyToExactZoom] = useState(false)
   const [manualLat, setManualLat] = useState(String(effectiveCoords.lat))
   const [manualLng, setManualLng] = useState(String(effectiveCoords.lng))
+  const [showManualCoordinates, setShowManualCoordinates] = useState(false)
+  const [addressQuery, setAddressQuery] = useState('')
+  const [addressResults, setAddressResults] = useState([])
+  const [addressSearchLoading, setAddressSearchLoading] = useState(false)
+  const [addressSearchError, setAddressSearchError] = useState('')
+  const [showAddressResults, setShowAddressResults] = useState(false)
   const [saveName, setSaveName] = useState('')
   const [saveMsg, setSaveMsg] = useState('')
+  const [savedLocations, setSavedLocations] = useState(loadSavedLocations)
+  const addressSearchContainer = useRef(null)
+  const addressSearchRequest = useRef(0)
+  const addressSearchTimer = useRef(null)
+  const skipNextAddressQuery = useRef(false)
+  const hazardCheckRequest = useRef(0)
+  const savedLocationIdPrefix = useId()
+  const savedLocationIdCounter = useRef(
+    savedLocations.reduce((nextId, location) => {
+      const suffix = Number(location.id.slice(location.id.lastIndexOf('-') + 1))
+      return Number.isInteger(suffix) ? Math.max(nextId, suffix + 1) : nextId
+    }, 0),
+  )
   const [hasil, setHasil] = useState({ data: null, loading: false, error: null })
   const [pointWind, setPointWind] = useState(null)
   const [speakingEvac, setSpeakingEvac] = useState(false)
 
   const [mapViewMode, setMapViewMode] = useState('radius') // 'radius' | 'wind'
+  const [mapStyle, setMapStyle] = useState('satellite')
+  const [routeFocusRequest, setRouteFocusRequest] = useState(null)
   const [windRefreshing, setWindRefreshing] = useState(false)
   const [showVolcanoes, setShowVolcanoes] = useState(true)
   const [showShelters, setShowShelters] = useState(true)
@@ -105,12 +241,106 @@ export default function Peta() {
   const [wmsLayer, setWmsLayer] = useState('stakeholder_pvmbg:Jabar_Zonasi')
   const [wmsOpacity, setWmsOpacity] = useState(0.65)
 
-  const checkLocation = ({ lat, lng }) => {
+  const searchAddresses = useCallback(async (query) => {
+    const normalizedQuery = query.trim()
+    if (normalizedQuery.length < 2) return
+
+    const requestId = ++addressSearchRequest.current
+    setAddressSearchLoading(true)
+    setAddressSearchError('')
+    setShowAddressResults(true)
+
+    try {
+      let results = []
+      try {
+        const photonUrl = new URL('https://photon.komoot.io/api/')
+        photonUrl.searchParams.set('q', normalizedQuery)
+        photonUrl.searchParams.set('limit', '5')
+        photonUrl.searchParams.set('lang', 'id')
+        const response = await fetch(photonUrl)
+        if (!response.ok) throw new Error('Photon tidak merespons.')
+        const data = await response.json()
+        results = normalizePhotonResults(data.features).slice(0, 5)
+      } catch {
+        results = []
+      }
+
+      if (results.length === 0) {
+        const nominatimUrl = new URL('https://nominatim.openstreetmap.org/search')
+        nominatimUrl.searchParams.set('format', 'json')
+        nominatimUrl.searchParams.set('addressdetails', '1')
+        nominatimUrl.searchParams.set('q', normalizedQuery)
+        nominatimUrl.searchParams.set('countrycodes', 'id')
+        nominatimUrl.searchParams.set('limit', '5')
+        const response = await fetch(nominatimUrl, {
+          headers: { Accept: 'application/json' },
+        })
+        if (!response.ok) throw new Error('Nominatim tidak merespons.')
+        results = normalizeNominatimResults(await response.json()).slice(0, 5)
+      }
+
+      if (requestId !== addressSearchRequest.current) return
+      setAddressResults(results)
+      if (results.length === 0) setAddressSearchError('Lokasi tidak ditemukan. Coba kata kunci lain.')
+    } catch {
+      if (requestId !== addressSearchRequest.current) return
+      setAddressResults([])
+      setAddressSearchError('Pencarian lokasi gagal. Periksa koneksi, lalu coba lagi.')
+    } finally {
+      if (requestId === addressSearchRequest.current) setAddressSearchLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (skipNextAddressQuery.current) {
+      skipNextAddressQuery.current = false
+      addressSearchRequest.current += 1
+      return undefined
+    }
+
+    addressSearchRequest.current += 1
+    setAddressSearchLoading(false)
+    setAddressSearchError('')
+    setAddressResults([])
+    setShowAddressResults(false)
+
+    const query = addressQuery.trim()
+    if (query.length < 2) return undefined
+
+    addressSearchTimer.current = setTimeout(() => searchAddresses(query), 400)
+    return () => clearTimeout(addressSearchTimer.current)
+  }, [addressQuery, searchAddresses])
+
+  useEffect(() => {
+    const closeResultsOnOutsideClick = (event) => {
+      if (!addressSearchContainer.current?.contains(event.target)) {
+        setShowAddressResults(false)
+      }
+    }
+
+    document.addEventListener('pointerdown', closeResultsOnOutsideClick)
+    return () => document.removeEventListener('pointerdown', closeResultsOnOutsideClick)
+  }, [])
+
+  const persistSavedLocations = (locations) => {
+    setSavedLocations(locations)
+    try {
+      localStorage.setItem(SAVED_LOCATIONS_STORAGE_KEY, JSON.stringify(locations))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const checkLocation = ({ lat, lng, zoom = 11, exactZoom = false }) => {
     const la = Number(Number(lat).toFixed(5))
     const ln = Number(Number(lng).toFixed(5))
     if (!Number.isFinite(la) || !Number.isFinite(ln)) return
+    const requestId = ++hazardCheckRequest.current
     setPoint([la, ln])
     setFlyTo([la, ln])
+    setFlyToZoom(zoom)
+    setFlyToExactZoom(exactZoom)
     setManualLat(String(la))
     setManualLng(String(ln))
     setSaveMsg('')
@@ -118,6 +348,7 @@ export default function Peta() {
 
     getLocationHazard(la, ln)
       .then((data) => {
+        if (requestId !== hazardCheckRequest.current) return
         setHasil({ data, loading: false, error: null })
         if (data) {
           recordLocationHistory({
@@ -133,7 +364,11 @@ export default function Peta() {
           }).catch(() => {})
         }
       })
-      .catch((error) => setHasil({ data: null, loading: false, error }))
+      .catch((error) => {
+        if (requestId === hazardCheckRequest.current) {
+          setHasil({ data: null, loading: false, error })
+        }
+      })
   }
 
   useEffect(() => {
@@ -143,21 +378,28 @@ export default function Peta() {
     const ln = qLng ? Number(Number(qLng).toFixed(5)) : effectiveCoords.lng
 
     let cancelled = false
+    const requestId = ++hazardCheckRequest.current
     Promise.resolve()
       .then(() => {
         if (cancelled) return null
         setPoint([la, ln])
         setFlyTo([la, ln])
+        setFlyToZoom(11)
+        setFlyToExactZoom(false)
         setManualLat(String(la))
         setManualLng(String(ln))
         setHasil({ data: null, loading: true, error: null })
         return getLocationHazard(la, ln)
       })
       .then((data) => {
-        if (!cancelled && data) setHasil({ data, loading: false, error: null })
+        if (!cancelled && requestId === hazardCheckRequest.current && data) {
+          setHasil({ data, loading: false, error: null })
+        }
       })
       .catch((error) => {
-        if (!cancelled) setHasil({ data: null, loading: false, error })
+        if (!cancelled && requestId === hazardCheckRequest.current) {
+          setHasil({ data: null, loading: false, error })
+        }
       })
 
     return () => {
@@ -173,30 +415,18 @@ export default function Peta() {
     )
   }
 
-  const handleSaveLocation = async () => {
-    if (!point) return
-    try {
-      const label = saveName.trim() || `${hasil.data?.kab_kota || 'Titik Pantau'} (${point[0]}, ${point[1]})`
-      await addWatchLocation({ name: label, lat: point[0], lng: point[1] })
-      setSaveName('')
-      setSaveMsg('Tersimpan di Lokasi Tersimpan.')
-      watchlist.reload()
-    } catch (err) {
-      setHasil((prev) => ({ ...prev, error: err }))
+  const handleSelectAddress = (result) => {
+    clearTimeout(addressSearchTimer.current)
+    addressSearchRequest.current += 1
+    if (addressQuery !== result.label) {
+      skipNextAddressQuery.current = true
+      setAddressQuery(result.label)
     }
-  }
-
-  const handleSaveToFamilyRadar = () => {
-    if (!point) return
-    const label = saveName.trim() || `Rumah Keluarga (${hasil.data?.kab_kota || `${point[0]}, ${point[1]}`})`
-    addFamilyMember({
-      name: label,
-      relation: 'Orang Tua',
-      lat: point[0],
-      lng: point[1],
-    })
-    setSaveName('')
-    setSaveMsg('Ditambahkan ke Radar Pantau Keluarga!')
+    setAddressResults([])
+    setShowAddressResults(false)
+    setAddressSearchError('')
+    setSaveName(result.label)
+    checkLocation({ lat: result.lat, lng: result.lng, zoom: 14, exactZoom: true })
   }
 
   const activePoint = useMemo(
@@ -216,6 +446,57 @@ export default function Peta() {
       .sort((a, b) => a.distanceKm - b.distanceKm)
     return ranked[0] || null
   }, [demoMode, activeScenario, effectiveVolcanoes, activePoint])
+
+  const handleSaveLocation = () => {
+    if (!point) return
+    let defaultNameNumber = savedLocations.length + 1
+    while (savedLocations.some((location) => location.name === `Lokasi Keluarga ${defaultNameNumber}`)) {
+      defaultNameNumber += 1
+    }
+    const name = saveName.trim() || `Lokasi Keluarga ${defaultNameNumber}`
+    const nearestDistance = Number(nearestVolcano?.distanceKm)
+    const distance = Number.isFinite(nearestDistance) ? nearestDistance : null
+    const level = Number(nearestVolcano?.ga_status || 0)
+    const radiusKm = Number(nearestVolcano?.radiusKm || (level >= 4 ? 7 : level >= 3 ? 5 : 3))
+    const inDangerRadius = distance !== null && distance <= radiusKm + (level >= 3 ? 2 : 0)
+    const isDanger = (level >= 4 && distance !== null && distance <= radiusKm + 3) || (inDangerRadius && level >= 3)
+    const isNearActiveVolcano = level >= 3 && distance !== null && distance <= 15
+    const statusLabel = distance === null
+      ? 'Jarak belum tersedia'
+      : isDanger
+        ? 'BAHAYA — Radius Erupsi'
+        : isNearActiveVolcano
+          ? 'WASPADA — Pantau Ketat'
+          : 'Aman · Di luar radius'
+    const location = {
+      id: `${savedLocationIdPrefix}-${savedLocationIdCounter.current++}`,
+      name,
+      lat: point[0],
+      lng: point[1],
+      nearestVolcanoName: nearestVolcano?.ga_nama_gapi || null,
+      distanceKm: distance,
+      statusLabel,
+    }
+    const persisted = persistSavedLocations([location, ...savedLocations])
+    setFlyTo([point[0], point[1]])
+    setShowFamily(true)
+    setSaveName('')
+    setSaveMsg(
+      persisted
+        ? `${name} disimpan ke Radar Keluarga.`
+        : `${name} ditambahkan sementara; penyimpanan browser tidak tersedia.`,
+    )
+  }
+
+  const handleDeleteSavedLocation = (id) => {
+    const remaining = savedLocations.filter((location) => location.id !== id)
+    const persisted = persistSavedLocations(remaining)
+    setSaveMsg(
+      persisted
+        ? 'Lokasi dihapus dari Radar Keluarga.'
+        : 'Lokasi dihapus dari tampilan, tetapi penyimpanan browser tidak tersedia.',
+    )
+  }
 
   const volcanoWindLat = nearestVolcano?.ga_lat_gapi ?? activePoint[0]
   const volcanoWindLng = nearestVolcano?.ga_lon_gapi ?? activePoint[1]
@@ -267,6 +548,23 @@ export default function Peta() {
     [activePoint, nearestVolcano, activeWind],
   )
 
+  const availableShelters = mapEvacPlan?.shelters.slice(0, 4) || []
+  const [selectedShelterId, setSelectedShelterId] = useState(
+    () => getNearestSafeShelter(availableShelters)?.id || null,
+  )
+  const selectedShelter =
+    availableShelters.find((shelter) => shelter.id === selectedShelterId) ||
+    getNearestSafeShelter(availableShelters)
+
+  const handleSelectShelter = (shelter) => {
+    setSelectedShelterId(shelter.id)
+    setShowShelters(true)
+    setRouteFocusRequest({
+      start: activePoint,
+      end: [shelter.lat, shelter.lng],
+    })
+  }
+
   const handleSpeakEvac = () => {
     if (speakingEvac) {
       stopSpeech()
@@ -279,7 +577,9 @@ export default function Peta() {
       distanceKm: mapEvacPlan?.userDistFromVolcano,
       windInAshCone: mapEvacPlan?.userInAshCone,
       plumeToLabel: mapEvacPlan?.plumeToLabel,
-      bestShelter: mapEvacPlan?.bestShelter,
+      bestShelter: selectedShelter?.isUpwindSafe
+        ? selectedShelter
+        : mapEvacPlan?.bestShelter,
       familyAlertCount: 0,
     })
     speakGuidance(text, {
@@ -287,21 +587,6 @@ export default function Peta() {
       onEnd: () => setSpeakingEvac(false),
     })
   }
-
-  const waSafe = buildWhatsAppSafeUrl({
-    statusText: mapEvacPlan?.userInDangerRadius
-      ? 'DARURAT / MENUJU POSKO AMAN'
-      : mapEvacPlan?.userInAshCone
-        ? 'AMAN NAMUN WASPADA ABU'
-        : 'AMAN',
-    volcanoName: nearestVolcano?.ga_nama_gapi || 'Gunung Api',
-    distanceKm: mapEvacPlan?.userDistFromVolcano,
-    level: nearestVolcano?.ga_status || 1,
-    lat: activePoint[0],
-    lng: activePoint[1],
-    shelterName: mapEvacPlan?.bestShelter?.name || '',
-    isEmergency: Number(nearestVolcano?.ga_status || 1) >= 4,
-  })
 
   const mergedMapVolcanoes = useMemo(() => {
     const raw = mapVolcanoes.data?.volcanoes || []
@@ -360,10 +645,111 @@ export default function Peta() {
 
       {/* 2 OPSI TAMPILAN PETA + LAYER CONTROLS */}
       <div className="glass-card space-y-4 rounded-3xl p-4 sm:p-5">
-        <div>
+        <div ref={addressSearchContainer} className="relative z-[1000]">
+          <form
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault()
+              clearTimeout(addressSearchTimer.current)
+              searchAddresses(addressQuery)
+            }}
+          >
+            <div className="flex min-h-[52px] items-center gap-3 rounded-xl border border-slate-200/80 bg-white/85 px-3.5 shadow-sm backdrop-blur-xl focus-within:border-sky-400 focus-within:ring-2 focus-within:ring-sky-100">
+              <Search className="h-5 w-5 shrink-0 text-sky-700" aria-hidden="true" />
+              <input
+                type="text"
+                value={addressQuery}
+                onChange={(event) => setAddressQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') setShowAddressResults(false)
+                }}
+                placeholder="Cari alamat, kecamatan, kota, atau tempat (mis. Lhokseumawe, Redelong)..."
+                autoComplete="off"
+                aria-label="Cari alamat atau lokasi"
+                aria-autocomplete="list"
+                aria-expanded={showAddressResults}
+                aria-controls="address-search-results"
+                className="min-w-0 flex-1 bg-transparent py-3 text-sm font-medium text-slate-900 outline-none placeholder:text-slate-500"
+              />
+              {addressSearchLoading ? (
+                <LoaderCircle className="h-5 w-5 shrink-0 animate-spin text-sky-700" aria-label="Mencari lokasi" />
+              ) : addressQuery ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearTimeout(addressSearchTimer.current)
+                    addressSearchRequest.current += 1
+                    setAddressQuery('')
+                    setAddressResults([])
+                    setAddressSearchError('')
+                    setShowAddressResults(false)
+                  }}
+                  aria-label="Hapus pencarian"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              ) : null}
+            </div>
+          </form>
+
+          {showAddressResults && (
+            <div
+              id="address-search-results"
+              role="listbox"
+              aria-label="Hasil pencarian lokasi"
+              className="absolute left-0 right-0 top-full z-[1000] mt-2 max-h-72 overflow-y-auto rounded-2xl border border-white/80 bg-white/95 p-2 shadow-xl shadow-slate-900/10 backdrop-blur-xl"
+            >
+              {addressSearchLoading ? (
+                <p className="px-3 py-3 text-sm font-medium text-slate-600" role="status">
+                  Mencari alamat...
+                </p>
+              ) : addressSearchError ? (
+                <p className="px-3 py-3 text-sm font-medium text-slate-600" role="status">
+                  {addressSearchError}
+                </p>
+              ) : (
+                <div className="space-y-1">
+                  {addressResults.map((result) => (
+                    <button
+                      key={result.id}
+                      type="button"
+                      role="option"
+                      aria-selected="false"
+                      onClick={() => handleSelectAddress(result)}
+                      className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-sky-50 focus-visible:bg-sky-50 focus-visible:outline-none"
+                    >
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-bold text-slate-900">{result.title}</span>
+                        {result.subtitle && (
+                          <span className="mt-0.5 block truncate text-xs text-slate-600">{result.subtitle}</span>
+                        )}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-extrabold uppercase tracking-wide text-slate-500">
             Pilih Mode Tampilan Dampak Gunung Api
           </p>
+          <button
+            type="button"
+            aria-expanded={showManualCoordinates}
+            onClick={() => setShowManualCoordinates((visible) => !visible)}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold text-slate-600 transition-colors hover:bg-white/70 hover:text-slate-900"
+          >
+            <span>{showManualCoordinates ? 'Tutup Input Koordinat Manual' : 'Input Koordinat Manual'}</span>
+            <ChevronDown className={`h-4 w-4 transition-transform ${showManualCoordinates ? 'rotate-180' : ''}`} />
+          </button>
+        </div>
+
+        <div>
           <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
             <button
               type="button"
@@ -488,36 +874,38 @@ export default function Peta() {
             )}
           </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              checkLocation({ lat: Number(manualLat), lng: Number(manualLng) })
-            }}
-            className="flex flex-wrap items-end gap-2"
-          >
-            <div className="min-w-[110px] flex-1">
-              <label className="block text-xs font-bold text-slate-600">Latitude (-11.5 .. 6.5)</label>
-              <input
-                value={manualLat}
-                onChange={(e) => setManualLat(e.target.value)}
-                className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm"
-              />
-            </div>
-            <div className="min-w-[110px] flex-1">
-              <label className="block text-xs font-bold text-slate-600">Longitude (94.5 .. 141.5)</label>
-              <input
-                value={manualLng}
-                onChange={(e) => setManualLng(e.target.value)}
-                className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              className="min-h-[42px] cursor-pointer rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800"
+          {showManualCoordinates && (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault()
+                checkLocation({ lat: Number(manualLat), lng: Number(manualLng) })
+              }}
+              className="flex flex-wrap items-end gap-2 border-t border-slate-200/70 pt-3"
             >
-              Cek Titik
-            </button>
-          </form>
+              <div className="min-w-[110px] flex-1">
+                <label className="block text-xs font-bold text-slate-600">Latitude (-11.5 .. 6.5)</label>
+                <input
+                  value={manualLat}
+                  onChange={(event) => setManualLat(event.target.value)}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm"
+                />
+              </div>
+              <div className="min-w-[110px] flex-1">
+                <label className="block text-xs font-bold text-slate-600">Longitude (94.5 .. 141.5)</label>
+                <input
+                  value={manualLng}
+                  onChange={(event) => setManualLng(event.target.value)}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                className="min-h-[42px] cursor-pointer rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800"
+              >
+                Cek Titik
+              </button>
+            </form>
+          )}
         </div>
       </div>
 
@@ -558,9 +946,21 @@ export default function Peta() {
           </div>
 
           {/* Interactive Leaflet Map */}
-          <div className="glass-card overflow-hidden rounded-3xl p-1">
+          <div className="glass-card relative overflow-hidden rounded-3xl p-1">
             <MapContainer center={activePoint} zoom={10} className="h-[55vh] min-h-[380px] w-full lg:h-[68vh]">
-              <TileLayer attribution="© OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+              {mapStyle === 'satellite' ? (
+                <TileLayer
+                  attribution="&copy; Google Maps"
+                  url="https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
+                  subdomains={['mt0', 'mt1', 'mt2', 'mt3']}
+                  maxZoom={20}
+                />
+              ) : (
+                <TileLayer
+                  attribution="© OpenStreetMap"
+                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                />
+              )}
 
               {showWms && (
                 <WMSTileLayer
@@ -574,7 +974,8 @@ export default function Peta() {
                 />
               )}
 
-              <MapController center={flyTo} zoom={11} />
+              <MapController center={flyTo} zoom={flyToZoom} exactZoom={flyToExactZoom} />
+              <RouteFocusController request={routeFocusRequest} />
               <ClickHandler onPick={checkLocation} />
 
               {showVolcanoes && (
@@ -587,6 +988,7 @@ export default function Peta() {
 
               <WindEvacuationLayer
                 evacuationPlan={mapEvacPlan}
+                selectedShelter={selectedShelter}
                 userPoint={activePoint}
                 familyMembers={evaluatedFamily}
                 viewMode={mapViewMode}
@@ -595,11 +997,45 @@ export default function Peta() {
                 showFamily={showFamily}
               />
 
+              {showFamily &&
+                savedLocations.map((location) => (
+                  <CircleMarker
+                    key={location.id}
+                    center={[location.lat, location.lng]}
+                    radius={9}
+                    pathOptions={{
+                      className: 'sigap-map-contrast',
+                      color: '#ffffff',
+                      weight: 3,
+                      fillColor: '#dc2626',
+                      fillOpacity: 0.95,
+                    }}
+                  >
+                    <Popup>
+                      <div className="space-y-1 text-xs">
+                        <p className="font-extrabold text-rose-800">Radar Keluarga · {location.name}</p>
+                        <p>{location.statusLabel}</p>
+                        <p>
+                          {location.distanceKm === null
+                            ? 'Jarak gunung terdekat tidak tersedia'
+                            : `${location.distanceKm} km ke G. ${location.nearestVolcanoName || 'terdekat'}`}
+                        </p>
+                      </div>
+                    </Popup>
+                  </CircleMarker>
+                ))}
+
               {showEq && bmkgCoords?.length === 2 && Number.isFinite(bmkgCoords[0]) && (
                 <CircleMarker
                   center={bmkgCoords}
                   radius={10}
-                  pathOptions={{ color: '#0284c7', fillColor: '#38bdf8', fillOpacity: 0.65 }}
+                  pathOptions={{
+                    className: 'sigap-map-contrast',
+                    color: '#ffffff',
+                    weight: 3,
+                    fillColor: '#38bdf8',
+                    fillOpacity: 0.8,
+                  }}
                 >
                   <Popup>
                     <div className="text-xs">
@@ -618,7 +1054,9 @@ export default function Peta() {
                     center={[eq.latitude, eq.longitude]}
                     radius={Math.max(6, Math.round(eq.magnitude * 1.6))}
                     pathOptions={{
+                      className: 'sigap-map-contrast',
                       color: eq.berpotensi_tsunami ? '#dc2626' : '#0369a1',
+                      weight: 3,
                       fillColor: eq.berpotensi_tsunami ? '#ef4444' : '#38bdf8',
                       fillOpacity: 0.45,
                     }}
@@ -641,7 +1079,13 @@ export default function Peta() {
                       key={gm.id}
                       center={[gm.latitude, gm.longitude]}
                       radius={7}
-                      pathOptions={{ color: '#d97706', fillColor: '#fbbf24', fillOpacity: 0.75 }}
+                      pathOptions={{
+                        className: 'sigap-map-contrast',
+                        color: '#ffffff',
+                        weight: 3,
+                        fillColor: '#fbbf24',
+                        fillOpacity: 0.9,
+                      }}
                     >
                       <Popup>
                         <div className="text-xs">
@@ -656,12 +1100,52 @@ export default function Peta() {
                 <CircleMarker
                   center={point}
                   radius={9}
-                  pathOptions={{ color: '#0f172a', fillColor: '#1d4ed8', fillOpacity: 0.95 }}
+                  pathOptions={{
+                    className: 'sigap-map-contrast',
+                    color: '#ffffff',
+                    weight: 4,
+                    fillColor: '#1d4ed8',
+                    fillOpacity: 0.98,
+                  }}
                 >
                   <Popup>Titik Diperiksa ({point[0]}, {point[1]})</Popup>
                 </CircleMarker>
               )}
             </MapContainer>
+            <div
+              role="tablist"
+              aria-label="Jenis tampilan peta"
+              className="absolute right-4 top-4 z-[1000] inline-flex items-center gap-1 rounded-xl border border-white/70 bg-white/85 p-1 shadow-lg backdrop-blur-md"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mapStyle === 'satellite'}
+                onClick={() => setMapStyle('satellite')}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-extrabold transition-colors ${
+                  mapStyle === 'satellite'
+                    ? 'bg-sky-700 text-white shadow-sm'
+                    : 'text-slate-700 hover:bg-white'
+                }`}
+              >
+                <Satellite className="h-4 w-4" />
+                <span>Satelit</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mapStyle === 'standard'}
+                onClick={() => setMapStyle('standard')}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-extrabold transition-colors ${
+                  mapStyle === 'standard'
+                    ? 'bg-sky-700 text-white shadow-sm'
+                    : 'text-slate-700 hover:bg-white'
+                }`}
+              >
+                <MapIcon className="h-4 w-4" />
+                <span>Peta</span>
+              </button>
+            </div>
           </div>
 
           {/* KOMPAS REAL-TIME ARAH MATA ANGIN (SAAT OPSI 2 AKTIF) */}
@@ -721,14 +1205,22 @@ export default function Peta() {
             <div className="glass-card rounded-2xl p-4">
               <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-slate-500">
                 <Compass className="h-4 w-4 text-emerald-600" />
-                <span>Posko Aman Terdekat</span>
+                <span>Titik Kumpul Dipilih</span>
               </div>
-              <p className="mt-1.5 text-lg font-extrabold text-emerald-700">
-                {mapEvacPlan?.bestShelter ? `${mapEvacPlan.bestShelter.distFromUser} km` : '-'}
+              <p
+                className={`mt-1.5 text-lg font-extrabold ${
+                  selectedShelter?.isUpwindSafe
+                    ? 'text-emerald-700'
+                    : selectedShelter?.inAshCone
+                      ? 'text-rose-700'
+                      : 'text-amber-700'
+                }`}
+              >
+                {selectedShelter ? `${selectedShelter.distFromUser} km` : '-'}
               </p>
               <p className="mt-0.5 truncate text-xs font-medium text-slate-600">
-                {mapEvacPlan?.bestShelter
-                  ? `±${mapEvacPlan.bestShelter.motorMins} mnt motor · ${mapEvacPlan.bestShelter.name}`
+                {selectedShelter
+                  ? `±${selectedShelter.motorMins} mnt motor · ${selectedShelter.name}`
                   : 'Ketuk titik peta untuk rute'}
               </p>
             </div>
@@ -945,84 +1437,84 @@ export default function Peta() {
               )}
 
               <div className="mt-3 space-y-2">
-                {mapEvacPlan.shelters.slice(0, 4).map((s, idx) => (
-                  <div
-                    key={s.id}
-                    className={`rounded-2xl border p-3 text-xs ${
-                      idx === 0 && s.isUpwindSafe
-                        ? 'border-emerald-400 bg-emerald-50/80'
-                        : s.isUpwindSafe
-                          ? 'border-sky-200 bg-sky-50/40'
-                          : 'border-rose-200 bg-rose-50/60'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="font-extrabold text-slate-900">
-                        {idx === 0 ? '★ ' : ''}{s.name}
-                      </p>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                          s.isUpwindSafe
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-rose-600 text-white'
-                        }`}
+                {availableShelters.map((s) => {
+                  const isSelected = selectedShelter?.id === s.id
+                  const statusLabel = s.isUpwindSafe ? 'AMAN' : s.inAshCone ? 'SEARAH ABU' : 'WASPADA'
+                  const cardStyle = isSelected
+                    ? s.isUpwindSafe
+                      ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-100'
+                      : s.inAshCone
+                        ? 'border-rose-500 bg-rose-50 ring-2 ring-rose-100'
+                        : 'border-amber-500 bg-amber-50 ring-2 ring-amber-100'
+                    : s.isUpwindSafe
+                      ? 'border-emerald-200 bg-emerald-50/50'
+                      : s.inAshCone
+                        ? 'border-rose-200 bg-rose-50/50'
+                        : 'border-amber-200 bg-amber-50/50'
+
+                  return (
+                    <div
+                      key={s.id}
+                      className={`cursor-pointer rounded-2xl border p-3 text-xs transition-all duration-200 hover:scale-[1.01] hover:shadow-md ${cardStyle}`}
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => handleSelectShelter(s)}
+                        className="w-full cursor-pointer text-left"
                       >
-                        {s.isUpwindSafe ? 'AMAN' : 'SEARAH ABU'}
-                      </span>
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-extrabold text-slate-900">{s.name}</p>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                              s.isUpwindSafe
+                                ? 'bg-emerald-700 text-white'
+                                : s.inAshCone
+                                  ? 'bg-rose-700 text-white'
+                                  : 'bg-amber-600 text-white'
+                            }`}
+                          >
+                            {isSelected ? 'DIPILIH · ' : ''}{statusLabel}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-slate-600">
+                          {s.distFromUser} km ke {s.moveDirection} · ±{s.motorMins} mnt motor / {s.walkMins} mnt jalan
+                        </p>
+                        <p className="mt-0.5 flex items-center justify-between gap-2 font-semibold text-slate-700">
+                          <span>{s.windStatusLabel}</span>
+                          <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+                        </p>
+                      </button>
+                      {isSelected && (
+                        <a
+                          href={`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className={`mt-2 inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3 py-1 font-extrabold text-white ${
+                            s.isUpwindSafe
+                              ? 'bg-emerald-700 hover:bg-emerald-600'
+                              : s.inAshCone
+                                ? 'bg-rose-700 hover:bg-rose-600'
+                                : 'bg-amber-700 hover:bg-amber-600'
+                          }`}
+                        >
+                          <Navigation className="h-3.5 w-3.5" />
+                          <span>Buka Rute Google Maps</span>
+                        </a>
+                      )}
                     </div>
-                    <p className="mt-1 text-slate-600">
-                      {s.distFromUser} km ke {s.moveDirection} · ±{s.motorMins} mnt motor / {s.walkMins} mnt jalan
-                    </p>
-                    <p className="mt-0.5 font-semibold text-slate-700">{s.windStatusLabel}</p>
-                    {idx === 0 && (
-                      <a
-                        href={`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-2 inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1 font-extrabold text-white hover:bg-emerald-600"
-                      >
-                        <Navigation className="h-3.5 w-3.5" />
-                        <span>Buka Rute Google Maps</span>
-                      </a>
-                    )}
-                  </div>
-                ))}
+                  )
+                })}
               </div>
 
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-3">
                 <button
                   onClick={handleSpeakEvac}
-                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-700 px-3 text-xs font-extrabold text-white hover:bg-sky-600"
+                  className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-sky-700 px-3 text-xs font-extrabold text-white hover:bg-sky-600"
                 >
                   {speakingEvac ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
                   <span>{speakingEvac ? 'Stop Suara' : 'Panduan Suara'}</span>
                 </button>
-                <a
-                  href={waSafe.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={() =>
-                    recordSafeReport({
-                      actionType: 'WhatsApp (Peta)',
-                      statusLabel: mapEvacPlan?.userInDangerRadius
-                        ? 'DARURAT / MENUJU POSKO AMAN'
-                        : mapEvacPlan?.userInAshCone
-                          ? 'AMAN NAMUN WASPADA ABU'
-                          : 'AMAN',
-                      volcanoName: nearestVolcano?.ga_nama_gapi || 'Gunung Api',
-                      level: nearestVolcano?.ga_status || 1,
-                      distanceKm: mapEvacPlan?.userDistFromVolcano,
-                      lat: activePoint[0],
-                      lng: activePoint[1],
-                      region: hasil.data ? `${hasil.data.kab_kota}, ${hasil.data.provinsi}` : 'Titik Peta',
-                      message: waSafe.message,
-                    })
-                  }
-                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-extrabold text-white hover:bg-emerald-500"
-                >
-                  <MessageCircle className="h-4 w-4" />
-                  <span>Lapor Aman WA</span>
-                </a>
               </div>
             </div>
           )}
@@ -1105,22 +1597,14 @@ export default function Peta() {
                     placeholder="Label titik (mis. Rumah Ibu)"
                     className="min-h-[42px] w-full rounded-xl border border-slate-300 px-3 py-1.5 text-sm"
                   />
-                  <div className="flex gap-2">
-                    <button
-                      onClick={handleSaveToFamilyRadar}
-                      className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-extrabold text-white hover:bg-rose-500"
-                    >
-                      <HeartHandshake className="h-4 w-4" />
-                      <span>Pantau Keluarga</span>
-                    </button>
-                    <button
-                      onClick={handleSaveLocation}
-                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800"
-                    >
-                      <BookmarkPlus className="h-4 w-4" />
-                      <span>Simpan</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSaveLocation}
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-md shadow-rose-700/20 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98]"
+                  >
+                    <HeartHandshake className="h-4 w-4" />
+                    <span>Simpan ke Radar Keluarga</span>
+                  </button>
                   {saveMsg && <p className="text-xs font-bold text-emerald-700">{saveMsg}</p>}
                 </div>
               </div>
@@ -1133,32 +1617,49 @@ export default function Peta() {
               <span>Lokasi Tersimpan</span>
             </h3>
             <div className="mt-3 space-y-2">
-              {(watchlist.data?.locations || []).length === 0 ? (
-                <p className="text-xs text-slate-500">Belum ada lokasi tersimpan.</p>
+              {savedLocations.length === 0 ? (
+                <p className="text-xs leading-relaxed text-slate-500">
+                  Belum ada lokasi tersimpan. Pilih titik pada peta, lalu simpan ke Radar Keluarga.
+                </p>
               ) : (
-                watchlist.data.locations.map((loc) => (
+                savedLocations.map((loc) => (
                   <div
                     key={loc.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-white/75 bg-white/70 px-3 py-2.5 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md"
                   >
                     <button
-                      onClick={() => checkLocation({ lat: loc.lat, lng: loc.lng })}
-                      className="min-w-0 flex-1 text-left"
+                      type="button"
+                      onClick={() => {
+                        setFlyTo([loc.lat, loc.lng])
+                        setShowFamily(true)
+                      }}
+                      className="min-w-0 flex-1 text-left transition-colors hover:text-sky-800"
                     >
                       <p className="truncate font-bold text-slate-900">{loc.name}</p>
-                      <p className="font-mono text-[11px] text-slate-500">
-                        {loc.lat}, {loc.lng}
+                      <p className={`mt-0.5 font-bold ${
+                        loc.statusLabel.startsWith('BAHAYA')
+                          ? 'text-rose-700'
+                          : loc.statusLabel.startsWith('WASPADA')
+                            ? 'text-amber-700'
+                            : loc.statusLabel === 'Jarak belum tersedia'
+                              ? 'text-slate-500'
+                              : 'text-emerald-700'
+                      }`}>
+                        {loc.statusLabel}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[10px] text-slate-500">
+                        {loc.distanceKm === null
+                          ? 'Jarak gunung terdekat tidak tersedia'
+                          : `${loc.distanceKm} km ke G. ${loc.nearestVolcanoName || 'terdekat'}`}
                       </p>
                     </button>
                     <button
-                      onClick={async () => {
-                        await removeWatchLocation(loc.id)
-                        watchlist.reload()
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                      type="button"
+                      aria-label={`Hapus ${loc.name} dari Radar Keluarga`}
+                      onClick={() => handleDeleteSavedLocation(loc.id)}
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-rose-600 transition-colors hover:bg-rose-50"
                     >
                       <Trash2 className="h-4 w-4" />
-                      <span className="sr-only">Hapus</span>
                     </button>
                   </div>
                 ))

@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Compass,
   Crosshair,
+  Eye,
   FileCheck2,
   HelpCircle,
   History,
@@ -101,6 +102,38 @@ export default function Beranda() {
   const locZone = locData?.available ? locData.data : null
   const activeLevel = nearest?.ga_status || (locZone?.volcano ? 2 : 1)
   const levelMeta = LEVELS[activeLevel] || LEVELS[1]
+  const statusPanelTone = {
+    1: 'border-emerald-200/80 bg-gradient-to-br from-emerald-100/75 to-white/55 text-emerald-950',
+    2: 'border-amber-200/80 bg-gradient-to-br from-amber-100/80 to-white/55 text-amber-950',
+    3: 'border-orange-200/80 bg-gradient-to-br from-orange-100/80 to-white/55 text-orange-950',
+    4: 'border-rose-200/80 bg-gradient-to-br from-rose-100/80 to-white/55 text-rose-950',
+  }
+  const statusCardStyles = {
+    4: {
+      icon: ShieldAlert,
+      surface: 'border-rose-200/80 bg-gradient-to-br from-rose-100/80 via-white/75 to-rose-50/60 text-rose-950',
+      iconSurface: 'bg-rose-500/10 text-rose-800 ring-rose-200/80',
+    },
+    3: {
+      icon: Activity,
+      surface: 'border-orange-200/80 bg-gradient-to-br from-orange-100/80 via-white/75 to-orange-50/60 text-orange-950',
+      iconSurface: 'bg-orange-500/10 text-orange-800 ring-orange-200/80',
+    },
+    2: {
+      icon: Eye,
+      surface: 'border-amber-200/80 bg-gradient-to-br from-amber-100/80 via-white/75 to-amber-50/60 text-amber-950',
+      iconSurface: 'bg-amber-500/10 text-amber-800 ring-amber-200/80',
+    },
+    1: {
+      icon: CheckCircle2,
+      surface: 'border-emerald-200/80 bg-gradient-to-br from-emerald-100/80 via-white/75 to-emerald-50/60 text-emerald-950',
+      iconSurface: 'bg-emerald-500/10 text-emerald-800 ring-emerald-200/80',
+    },
+  }
+  const distanceKm = Number(nearest?.distanceKm)
+  const distanceProgress = Number.isFinite(distanceKm)
+    ? Math.min(100, Math.max(8, distanceKm))
+    : 0
 
   let actionAdvice = 'Pantau informasi resmi PVMBG dan BMKG secara berkala.'
   if (locZone?.volcano) {
@@ -110,16 +143,20 @@ export default function Beranda() {
   } else if (locZone) {
     actionAdvice = 'Lokasi Anda di luar zona rawan letusan langsung gunung api. Tetap waspada terhadap gempa dan cuaca ekstrem.'
   }
+  const actionPoints = actionAdvice
+    .split(/(?<=[.!?])(?<!G\.)\s+/)
+    .map((point) => point.trim())
+    .filter(Boolean)
 
   const levelCounts = statusDate.data?.latest || dashVol.data?.latest || []
   const selectedLevelGroup = selectedLevel ? levelCounts.find((g) => g.level === selectedLevel) : null
 
   return (
-    <div className="space-y-8">
+    <div className="bubble-stagger space-y-8">
       <OnboardingGuide open={showGuide} onClose={closeGuide} />
 
       {/* 1. HERO: "Apakah Saya Aman?" (Liquid Glass) */}
-      <section className="glass-card rounded-3xl p-5 sm:p-8">
+      <section className="glass-card glass-card-hover rounded-3xl p-5 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="glass-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-extrabold text-sky-900">
             <span className="relative flex h-2.5 w-2.5 items-center justify-center">
@@ -162,8 +199,8 @@ export default function Beranda() {
             <DataUnavailable error={safety.error} onRetry={safety.reload} />
           </div>
         ) : (
-          <div className="mt-6 grid gap-5 lg:grid-cols-3">
-            <div className={`rounded-3xl border-2 p-5 backdrop-blur-md lg:col-span-2 ${levelMeta.bg}`}>
+          <div className="mt-6 grid items-start gap-5 lg:grid-cols-3">
+            <div className={`overflow-hidden rounded-3xl border-2 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-xl sm:p-5 lg:col-span-2 ${statusPanelTone[activeLevel] || statusPanelTone[1]}`}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wider opacity-75">Lokasi Diperiksa</p>
@@ -191,36 +228,111 @@ export default function Beranda() {
                 )}
               </div>
 
-              <div className="mt-4 grid gap-3 border-t border-black/10 pt-4 sm:grid-cols-2">
-                <div>
-                  <p className="text-xs font-bold uppercase opacity-75">Gunung Api Terdekat</p>
+              <div className="bubble-stagger mt-4 grid gap-3 border-t border-black/10 pt-4 sm:grid-cols-2">
+                <div className="group rounded-2xl border border-white/75 bg-white/65 p-4 text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:scale-[1.015] hover:bg-white/80 hover:shadow-md active:scale-[0.98]">
+                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-slate-600">
+                    <span className="rounded-xl bg-emerald-100 p-2 text-emerald-800 transition-transform duration-300 group-hover:rotate-[-6deg] group-hover:scale-105">
+                      <Mountain className="h-4 w-4" />
+                    </span>
+                    <span>Gunung Api Terdekat</span>
+                  </div>
                   {volInfo?.available && nearest ? (
-                    <p className="mt-1 text-base font-extrabold">
-                      G. {nearest.ga_nama_gapi} ({nearest.distanceKm} km)
-                    </p>
+                    <>
+                      <p className="mt-3 truncate text-base font-extrabold text-slate-900">
+                        G. {nearest.ga_nama_gapi}
+                      </p>
+                      <p className="mt-0.5 text-3xl font-extrabold tracking-tight text-emerald-800 tabular-nums">
+                        {nearest.distanceKm} <span className="text-base font-bold">km</span>
+                      </p>
+                      <div className="mt-3">
+                        <div
+                          role="img"
+                          aria-label={`Representasi visual jarak ${nearest.distanceKm} km; bukan radius aman atau rekomendasi evakuasi`}
+                          className="h-2 overflow-hidden rounded-full bg-slate-200"
+                        >
+                          <span
+                            className="block h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-600 transition-[width] duration-700"
+                            style={{ width: `${distanceProgress}%` }}
+                          />
+                        </div>
+                        <p className="mt-1.5 text-[11px] font-semibold text-slate-600">
+                          Indikator jarak visual · bukan radius evakuasi
+                        </p>
+                      </div>
+                    </>
                   ) : (
-                    <div className="mt-1 text-sm">
+                    <div className="mt-3 text-sm text-slate-800">
                       <p className="font-bold">Data tidak tersedia</p>
-                      <p className="text-xs opacity-75">
+                      <p className="mt-1 text-xs text-slate-600">
                         Waktu data terakhir: {formatDateTime(volInfo?.lastUpdatedAt)}
                       </p>
                     </div>
                   )}
                 </div>
 
-                <div>
-                  <p className="text-xs font-bold uppercase opacity-75">Zona Lokasi Anda</p>
+                <div className="rounded-2xl border border-white/75 bg-white/65 p-4 text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md">
+                  <p className="text-xs font-extrabold uppercase tracking-wide text-slate-600">
+                    Zona Lokasi Anda
+                  </p>
                   {locData?.available && locZone ? (
-                    <ul className="mt-1 space-y-0.5 text-sm font-semibold">
-                      <li>Gunung Api: {locZone.volcano ? `${locZone.volcano.namobj} (KRB ${locZone.volcano.indga})` : 'Di luar zona KRB'}</li>
-                      <li>Gerakan Tanah: {locZone.ground_movement?.unsur || 'Di luar zona'}</li>
-                      <li>Gempa: {locZone.earthquake?.kelas || 'Di luar zona'}</li>
-                      <li>Tsunami: {locZone.tsunami ? 'Dalam zona rawan' : 'Di luar zona'}</li>
-                    </ul>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      {[
+                        {
+                          label: 'Gunung Api',
+                          icon: Mountain,
+                          value: locZone.volcano
+                            ? `${locZone.volcano.namobj} (KRB ${locZone.volcano.indga})`
+                            : 'Di luar zona KRB',
+                          tone: locZone.volcano ? 'amber' : 'emerald',
+                        },
+                        {
+                          label: 'Gerakan Tanah',
+                          icon: MountainSnow,
+                          value: locZone.ground_movement?.unsur || 'Di luar zona',
+                          tone: locZone.ground_movement?.unsur ? 'amber' : 'emerald',
+                        },
+                        {
+                          label: 'Gempa',
+                          icon: Activity,
+                          value: locZone.earthquake?.kelas || 'Di luar zona',
+                          tone: locZone.earthquake?.kelas ? 'amber' : 'emerald',
+                        },
+                        {
+                          label: 'Tsunami',
+                          icon: Waves,
+                          value: locZone.tsunami ? 'Dalam zona rawan' : 'Di luar zona',
+                          tone: locZone.tsunami ? 'rose' : 'emerald',
+                        },
+                      ].map(({ label, icon: Icon, value, tone }) => {
+                        const toneStyles = {
+                          emerald: 'border-emerald-200/80 bg-emerald-50/90 text-emerald-950',
+                          amber: 'border-amber-200/90 bg-amber-50/95 text-amber-950',
+                          rose: 'border-rose-200/90 bg-rose-50/95 text-rose-950',
+                        }
+                        const iconStyles = {
+                          emerald: 'bg-emerald-100 text-emerald-800',
+                          amber: 'bg-amber-100 text-amber-800',
+                          rose: 'bg-rose-100 text-rose-800',
+                        }
+                        return (
+                          <div
+                            key={label}
+                            title={`${label}: ${value}`}
+                            className={`group min-h-[100px] rounded-xl border p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] transition-all duration-300 hover:-translate-y-0.5 hover:scale-[1.015] hover:shadow-md active:scale-[0.98] sm:p-3 ${toneStyles[tone]}`}
+                          >
+                            <span className={`inline-flex rounded-lg p-1.5 transition-transform duration-300 group-hover:scale-110 ${iconStyles[tone]}`}>
+                              <Icon className="h-4 w-4" />
+                            </span>
+                            <p className="mt-2 text-[11px] font-extrabold leading-tight">{label}</p>
+                            <p className="mt-1 text-xs font-semibold leading-snug">{value}</p>
+                          </div>
+                        )
+                      })}
+                    </div>
                   ) : (
-                    <div className="mt-1 text-sm">
+                    <div className="mt-3 rounded-xl border border-slate-200/80 bg-white/75 p-3 text-sm text-slate-800">
                       <p className="font-bold">Data tidak tersedia</p>
-                      <p className="text-xs opacity-75">
+                      <p className="mt-1 text-xs text-slate-600">
                         Waktu data terakhir: {formatDateTime(locData?.lastUpdatedAt)}
                       </p>
                     </div>
@@ -228,16 +340,27 @@ export default function Beranda() {
                 </div>
               </div>
 
-              <div className="mt-4 rounded-2xl border border-white/80 bg-white/80 p-4 text-slate-900 backdrop-blur-sm">
-                <p className="flex items-center gap-2 text-sm font-extrabold">
-                  <CheckCircle2 className="h-4 w-4 text-sky-700" />
-                  <span>Apa yang Harus Dilakukan:</span>
+              <div className="mt-4 rounded-2xl border border-emerald-200/80 border-l-4 border-l-emerald-600 bg-gradient-to-r from-emerald-50/95 to-white/85 p-4 text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-xl transition-all duration-300 hover:shadow-md sm:p-5">
+                <p className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                  <span className="rounded-xl bg-emerald-100 p-2 text-emerald-800">
+                    <CheckCircle2 className="h-4 w-4" />
+                  </span>
+                  <span>Apa yang Harus Dilakukan</span>
                 </p>
-                <p className="mt-1 text-sm leading-relaxed text-slate-800">{actionAdvice}</p>
+                <ul className="mt-3 space-y-2">
+                  {actionPoints.map((point, index) => (
+                    <li key={`${index}-${point}`} className="flex items-start gap-2.5 text-sm leading-relaxed text-slate-800">
+                      <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      </span>
+                      <span>{point}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
 
-            <div className="glass-surface flex flex-col justify-between gap-4 rounded-3xl p-5">
+            <div className="glass-surface glass-card-hover h-fit self-start flex flex-col justify-between gap-4 rounded-3xl border border-white/70 bg-white/75 p-5 shadow-sm backdrop-blur-xl">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-lg font-extrabold text-slate-900">Lokasi GPS Otomatis</h2>
@@ -325,26 +448,32 @@ export default function Beranda() {
           />
         ) : (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="bubble-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
               {[4, 3, 2, 1].map((lvl) => {
                 const g = levelCounts.find((x) => x.level === lvl)
                 const meta = LEVELS[lvl]
+                const cardStyle = statusCardStyles[lvl]
+                const Icon = cardStyle.icon
                 const isSelected = selectedLevel === lvl
                 return (
                   <button
                     type="button"
                     key={lvl}
                     onClick={() => setSelectedLevel(isSelected ? null : lvl)}
-                    className={`group cursor-pointer rounded-3xl border-2 p-4 text-left backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] ${meta.bg} ${
+                    aria-pressed={isSelected}
+                    className={`group cursor-pointer rounded-3xl border p-4 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_8px_24px_-14px_rgba(15,23,42,0.2)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:shadow-md active:scale-[0.98] ${cardStyle.surface} ${
                       isSelected ? 'ring-2 ring-slate-900 shadow-md' : ''
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-extrabold uppercase">{meta.short}</span>
-                      <span className={`h-3 w-3 rounded-full ${meta.dot}`} />
+                      <span className={`inline-flex h-10 w-10 items-center justify-center rounded-full ring-1 ring-inset ${cardStyle.iconSurface}`}>
+                        <Icon className="h-5 w-5 transition-transform duration-300 group-hover:scale-110" />
+                      </span>
                     </div>
-                    <p className="mt-2 text-3xl font-extrabold tabular-nums">{g?.jumlah ?? 0}</p>
-                    <p className="mt-0.5 text-sm font-bold">{meta.label}</p>
+                    <p className="mt-3 text-4xl font-extrabold tracking-tight tabular-nums">{g?.jumlah ?? 0}</p>
+                    <p className="mt-1 text-sm font-bold">{meta.label}</p>
+                    <p className="mt-1.5 text-xs leading-relaxed opacity-80">{meta.meaning}</p>
                   </button>
                 )
               })}
@@ -663,8 +792,8 @@ export default function Beranda() {
       </section>
 
       {/* 5. PANDUAN 3 LANGKAH */}
-      <section className="glass-dark rounded-3xl p-6 text-white sm:p-8">
-        <h2 className="text-xl font-extrabold sm:text-2xl">Panduan 3 Langkah Menggunakan SIGAP</h2>
+      <section className="glass-card rounded-3xl border border-slate-200/80 bg-gradient-to-br from-sky-50/80 via-white/75 to-emerald-50/70 p-6 text-slate-800 sm:p-8">
+        <h2 className="text-xl font-extrabold text-slate-800 sm:text-2xl">Panduan 3 Langkah Menggunakan SIGAP</h2>
         <div className="mt-5 grid gap-4 md:grid-cols-3">
           {[
             {
@@ -683,12 +812,12 @@ export default function Beranda() {
               text: 'Aktifkan notifikasi agar langsung tahu bila ada perubahan level, letusan, atau gempa baru.',
             },
           ].map((item) => (
-            <div key={item.no} className="rounded-2xl border border-white/15 bg-white/10 p-5 backdrop-blur-md">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-sky-500 text-sm font-extrabold">
+            <div key={item.no} className="rounded-2xl border border-slate-200/80 bg-white/75 p-5 text-slate-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-sky-100 text-sm font-extrabold text-sky-900 ring-1 ring-inset ring-sky-200/80">
                 {item.no}
               </span>
               <h3 className="mt-3 text-base font-extrabold">{item.title}</h3>
-              <p className="mt-1 text-sm text-slate-200">{item.text}</p>
+              <p className="mt-1 text-sm text-slate-600">{item.text}</p>
             </div>
           ))}
         </div>

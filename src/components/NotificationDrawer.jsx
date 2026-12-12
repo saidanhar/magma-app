@@ -1,9 +1,18 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, Bell, BellOff, RefreshCw, X } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { AlertTriangle, Bell, BellOff, ChevronRight, RefreshCw, X } from 'lucide-react'
 import { subscribePush, triggerNotificationCheck, unsubscribePush } from '../api/client'
 import { useOverlayEffects } from '../hooks/useOverlayEffects'
 import { formatDateTime } from '../lib/levels'
+
+function getNotificationPath(event) {
+  const content = `${event.source || ''} ${event.title || ''} ${event.body || ''}`.toLowerCase()
+  if (/(gerakan tanah|tanah longsor|longsor)/.test(content)) return '/gerakan-tanah'
+  if (/(gempa|tsunami|bmkg)/.test(content)) return '/gempa'
+  if (/(gunung api|pvmbg|magma|erupsi|letusan)/.test(content)) return '/gunung'
+  return '/'
+}
 
 function urlBase64ToUint8Array(base64String) {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
@@ -17,6 +26,7 @@ function urlBase64ToUint8Array(base64String) {
 export default function NotificationDrawer({ open, onClose, pushData, onRefresh }) {
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState('')
+  const navigate = useNavigate()
   const [subscribed, setSubscribed] = useState(
     () => typeof Notification !== 'undefined' && Notification.permission === 'granted',
   )
@@ -94,6 +104,11 @@ export default function NotificationDrawer({ open, onClose, pushData, onRefresh 
     } finally {
       setBusy(false)
     }
+  }
+
+  const handleNotificationClick = (event) => {
+    onClose()
+    navigate(getNotificationPath(event))
   }
 
   const history = pushData?.history || []
@@ -178,16 +193,24 @@ export default function NotificationDrawer({ open, onClose, pushData, onRefresh 
             </p>
           ) : (
             history.map((ev) => (
-              <div key={ev.id} className="glass-card rounded-2xl p-4 text-sm">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="rounded-full bg-white/90 px-2.5 py-0.5 font-bold text-slate-700 ring-1 ring-slate-200/80">
-                    {ev.source}
+              <button
+                key={ev.id}
+                type="button"
+                onClick={() => handleNotificationClick(ev)}
+                className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-white/70 bg-white/75 p-4 text-left text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_4px_14px_-10px_rgba(15,23,42,0.22)] backdrop-blur-xl transition-all duration-300 hover:scale-[1.01] hover:bg-white hover:shadow-md active:scale-[0.99]"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2 text-xs">
+                    <span className="rounded-full bg-white/90 px-2.5 py-0.5 font-bold text-slate-700 ring-1 ring-slate-200/80">
+                      {ev.source}
+                    </span>
+                    <span className="text-right text-slate-500">{ev.eventTime}</span>
                   </span>
-                  <span className="text-slate-500">{ev.eventTime}</span>
-                </div>
-                <p className="mt-2 font-extrabold text-slate-900">{ev.title}</p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-700">{ev.body}</p>
-              </div>
+                  <span className="mt-2 block font-extrabold text-slate-900">{ev.title}</span>
+                  <span className="mt-1 block text-xs leading-relaxed text-slate-700">{ev.body}</span>
+                </span>
+                <ChevronRight className="h-5 w-5 shrink-0 text-slate-400 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:text-sky-700" />
+              </button>
             ))
           )}
         </div>

@@ -22,7 +22,7 @@ function createVolcanoIcon(name, level, colorCode) {
             <path d="M12 3L2 20H22L12 3Z"/>
           </svg>
         </div>
-        <div style="margin-top:2px;white-space:nowrap;border-radius:6px;background:rgba(15,23,42,0.88);padding:1px 6px;font-size:10px;font-weight:700;color:#ffffff;box-shadow:0 1px 4px rgba(0,0,0,0.25);">
+        <div style="margin-top:2px;white-space:nowrap;border:1px solid rgba(255,255,255,0.96);border-radius:6px;background:rgba(15,23,42,0.92);padding:1px 6px;font-size:10px;font-weight:700;color:#ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.4);">
           ${label} (${badgeText})
         </div>
       </div>
@@ -49,6 +49,7 @@ export default function VolcanoMarkerLayer({
                   key={`${key}-poly-${pIdx}`}
                   positions={poly}
                   pathOptions={{
+                    className: 'sigap-map-contrast',
                     color: info.color,
                     weight: 2,
                     fillColor: info.color,
@@ -64,6 +65,7 @@ export default function VolcanoMarkerLayer({
                   center={[v.lat, v.lng]}
                   radius={v.radiusKm * 1000}
                   pathOptions={{
+                    className: 'sigap-map-contrast',
                     color: info.color,
                     weight: forceRadiusCircles ? 2 : 1.5,
                     dashArray: forceRadiusCircles ? undefined : '4 4',

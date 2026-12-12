@@ -405,7 +405,7 @@ export default function Layout({ children, unreadCount = 0, onOpenNotifications 
           }
         }}
         style={mainSwipeStyle}
-        className={`${pageAnimClass} mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-28 sm:px-6 lg:pb-10`}
+        className={`${pageAnimClass} page-stagger mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-28 sm:px-6 lg:pb-10`}
       >
         {children}
       </main>

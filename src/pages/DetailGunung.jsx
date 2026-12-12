@@ -1,23 +1,19 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Camera, ExternalLink, FileText, Flame, MapPin, Plane, Radio, Search, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ExternalLink, FileText, Flame, MapPin, Plane, Radio, Search, ShieldCheck } from 'lucide-react'
 import {
   filterVar,
   filterVen,
   filterVona,
-  getHelicorderDetail,
-  getHelicorders,
   getVarByVolcano,
   getVarDetail,
   getVenDetail,
-  getVisualCameras,
-  getVisualDetail,
   getVolcanoList,
   getVonaDetail,
 } from '../api/client'
 import { getCapVonaByVolcano } from '../api/cap'
 import { useAsync } from '../hooks/useAsync'
-import { LEVELS, formatDateTime } from '../lib/levels'
+import { LEVELS } from '../lib/levels'
 import LevelBadge, { VonaBadge } from '../components/LevelBadge'
 import { DataUnavailable, EmptyState, Loading, Modal, Pagination } from '../components/Status'
 
@@ -42,8 +38,6 @@ export default function DetailGunung() {
   )
   const venList = useAsync(() => filterVen({ code: upperCode }), [upperCode])
   const vonaList = useAsync(() => filterVona({ code: upperCode }), [upperCode])
-  const cameras = useAsync(() => getVisualCameras({ volcano_code: upperCode, page: 0, size: 12 }), [upperCode])
-  const helicorders = useAsync(() => getHelicorders({ volcano_code: upperCode, page: 0, size: 12 }), [upperCode])
 
   const volcano = Array.isArray(list.data) ? list.data.find((v) => v.ga_code === upperCode) : null
   const capVona = useAsync(
@@ -133,7 +127,6 @@ export default function DetailGunung() {
           { id: 'var', label: 'Laporan Aktivitas (VAR)', icon: FileText },
           { id: 'ven', label: 'Kejadian Letusan (VEN)', icon: Flame },
           { id: 'vona', label: 'VONA & CAP', icon: Plane },
-          { id: 'sensors', label: 'CCTV & Seismik', icon: Camera },
         ].map((t) => {
           const Icon = t.icon
           return (
@@ -193,25 +186,35 @@ export default function DetailGunung() {
             <DataUnavailable title="Laporan Aktivitas (VAR): Data tidak tersedia" error={varReports.error} onRetry={varReports.reload} />
           ) : (
             <div className="space-y-3">
-              {(varReports.data?.data || []).map((item) => {
-                const r = item.laporan_terakhir
-                return (
-                  <div key={r.noticenumber} className="glass-card rounded-3xl p-5 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-mono text-xs text-slate-500">Notice #{r.noticenumber} · {r.tanggal} · {r.dibuat_oleh}</p>
-                      <button
-                        onClick={() => openModalSafe(async () => ({ kind: 'var', data: await getVarDetail(upperCode, r.noticenumber) }))}
-                        className="glass-pill rounded-xl px-3 py-1.5 text-xs font-bold"
-                      >
-                        Detail Lengkap VAR
-                      </button>
+              {(varReports.data?.data || []).length === 0 ? (
+                <EmptyState
+                  icon={FileText}
+                  title="Belum ada laporan aktivitas (VAR) untuk gunung ini"
+                  description="Coba kembali nanti untuk melihat pembaruan laporan aktivitas."
+                />
+              ) : (
+                (varReports.data?.data || []).map((item) => {
+                  const r = item.laporan_terakhir
+                  return (
+                    <div key={r.noticenumber} className="glass-card rounded-3xl p-5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-mono text-xs text-slate-500">Notice #{r.noticenumber} · {r.tanggal} · {r.dibuat_oleh}</p>
+                        <button
+                          onClick={() => openModalSafe(async () => ({ kind: 'var', data: await getVarDetail(upperCode, r.noticenumber) }))}
+                          className="glass-pill rounded-xl px-3 py-1.5 text-xs font-bold"
+                        >
+                          Detail Lengkap VAR
+                        </button>
+                      </div>
+                      <p className="text-sm text-slate-800">{r.visual?.deskripsi}</p>
+                      <div className="rounded-2xl bg-amber-50/90 p-3 text-xs text-amber-950 whitespace-pre-line">{r.rekomendasi}</div>
                     </div>
-                    <p className="text-sm text-slate-800">{r.visual?.deskripsi}</p>
-                    <div className="rounded-2xl bg-amber-50/90 p-3 text-xs text-amber-950 whitespace-pre-line">{r.rekomendasi}</div>
-                  </div>
-                )
-              })}
-              <Pagination meta={varReports.data?.meta} page={varPage} onPageChange={setVarPage} />
+                  )
+                })
+              )}
+              {(varReports.data?.data || []).length > 0 && (
+                <Pagination meta={varReports.data?.meta} page={varPage} onPageChange={setVarPage} />
+              )}
             </div>
           )}
         </div>
@@ -223,7 +226,11 @@ export default function DetailGunung() {
         ) : venList.error ? (
           <DataUnavailable title="Kejadian Letusan (VEN): Data tidak tersedia" error={venList.error} onRetry={venList.reload} />
         ) : (venList.data?.data || []).length === 0 ? (
-          <EmptyState icon={Flame} title="Tidak ada data letusan" description="Belum ada catatan letusan tercatat." />
+          <EmptyState
+            icon={Flame}
+            title="Belum ada laporan kejadian letusan terkini untuk gunung ini"
+            description="Belum ada catatan letusan (VEN) yang tersedia."
+          />
         ) : (
           <div className="space-y-3">
             {venList.data.data.map((ven) => (
@@ -246,6 +253,7 @@ export default function DetailGunung() {
 
       {tab === 'vona' && (
         <div className="space-y-4">
+          {(capVona.loading || vonaList.loading) && <Loading text="Memuat laporan VONA & CAP..." />}
           {capVona.data && (
             <div className="glass-card rounded-3xl border border-sky-200/80 bg-sky-50/75 p-5 space-y-2">
               <div className="flex items-center justify-between">
@@ -257,6 +265,9 @@ export default function DetailGunung() {
               <p className="font-bold text-slate-900">{capVona.data.headline}</p>
               <p className="text-sm text-slate-700">{capVona.data.description}</p>
             </div>
+          )}
+          {capVona.error && (
+            <DataUnavailable title="CAP publik: Data tidak tersedia" error={capVona.error} />
           )}
           {vonaList.error && (
             <DataUnavailable title="Riwayat VONA: Data tidak tersedia" error={vonaList.error} onRetry={vonaList.reload} />
@@ -278,37 +289,18 @@ export default function DetailGunung() {
               <p className="text-sm text-slate-800">{vona.description}</p>
             </div>
           ))}
-        </div>
-      )}
-
-      {tab === 'sensors' && (
-        <div className="space-y-4">
-          {cameras.error && <DataUnavailable title="Kamera CCTV: Data tidak tersedia" error={cameras.error} />}
-          {helicorders.error && <DataUnavailable title="Seismik Helicorder: Data tidak tersedia" error={helicorders.error} />}
-          <div className="grid gap-4 md:grid-cols-2">
-            {(cameras.data?.data?.data || []).map((cam) => (
-              <div key={cam.id} className="glass-card overflow-hidden rounded-3xl">
-                <img src={cam.urls?.[0]} alt={cam.id} referrerPolicy="no-referrer" className="aspect-video w-full bg-slate-900 object-cover" />
-                <div className="flex items-center justify-between p-3">
-                  <p className="text-xs font-bold">{cam.station} · {cam.sensor} · {formatDateTime(cam.captured_at)}</p>
-                  <button onClick={() => openModalSafe(async () => ({ kind: 'cctv', data: (await getVisualDetail(cam.id)).data }))} className="glass-pill rounded-xl px-2.5 py-1 text-xs font-bold">
-                    Perbesar
-                  </button>
-                </div>
-              </div>
-            ))}
-            {(helicorders.data?.data?.data || []).map((h) => (
-              <div key={h.scnl} className="glass-card overflow-hidden rounded-3xl">
-                <img src={h.preview?.url} alt={h.scnl} referrerPolicy="no-referrer" className="w-full" />
-                <div className="flex items-center justify-between p-3">
-                  <p className="font-mono text-xs font-bold">{h.scnl}</p>
-                  <button onClick={() => openModalSafe(async () => ({ kind: 'seismik', data: (await getHelicorderDetail(h.scnl)).data }))} className="glass-pill rounded-xl px-2.5 py-1 text-xs font-bold">
-                    Ukuran Penuh
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+          {!capVona.loading &&
+            !vonaList.loading &&
+            !capVona.data &&
+            !capVona.error &&
+            !vonaList.error &&
+            (vonaList.data?.data || []).length === 0 && (
+              <EmptyState
+                icon={Plane}
+                title="Belum ada laporan VONA untuk gunung ini"
+                description="Data CAP publik dan riwayat VONA belum tersedia."
+              />
+            )}
         </div>
       )}
 
@@ -367,24 +359,6 @@ export default function DetailGunung() {
                 <ExternalLink className="h-3.5 w-3.5" /> Buka di MAGMA
               </a>
             )}
-          </div>
-        )}
-        {modalContent?.kind === 'cctv' && (
-          <div className="space-y-3">
-            {(modalContent.data?.urls || []).map((u, idx) => (
-              <img key={idx} src={u} alt={`${modalContent.data?.id}-${idx}`} referrerPolicy="no-referrer" className="w-full rounded-2xl" />
-            ))}
-            <p className="text-xs text-slate-600">
-              Stasiun: {modalContent.data?.station || '-'} · Sensor: {modalContent.data?.sensor || '-'} · Diambil: {formatDateTime(modalContent.data?.captured_at)} · Hit: {modalContent.data?.hit ?? 0}
-            </p>
-          </div>
-        )}
-        {modalContent?.kind === 'seismik' && (
-          <div className="space-y-3">
-            <img src={modalContent.data?.preview?.url} alt={modalContent.data?.scnl} referrerPolicy="no-referrer" className="w-full rounded-2xl" />
-            <p className="font-mono text-xs text-slate-600">
-              SCNL: {modalContent.data?.scnl} · Stasiun: {modalContent.data?.station} · Channel: {modalContent.data?.channel} · Network: {modalContent.data?.network} · Hit: {modalContent.data?.hit ?? 0}
-            </p>
           </div>
         )}
       </Modal>

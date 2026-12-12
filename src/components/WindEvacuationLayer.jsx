@@ -12,10 +12,10 @@ function createFamilyPin(name, riskLevel) {
     popupAnchor: [0, -14],
     html: `
       <div style="display:flex;flex-direction:column;align-items:center;">
-        <div style="display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:${color};border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(15,23,42,0.4);color:#ffffff;font-size:12px;font-weight:800;">
+        <div style="display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:${color};border:2.5px solid #ffffff;box-shadow:0 0 0 1.5px rgba(15,23,42,0.38),0 2px 6px rgba(15,23,42,0.4);color:#ffffff;font-size:12px;font-weight:800;">
           ♥
         </div>
-        <div style="margin-top:2px;white-space:nowrap;border-radius:5px;background:rgba(15,23,42,0.88);padding:1px 5px;font-size:10px;font-weight:700;color:#ffffff;">
+        <div style="margin-top:2px;white-space:nowrap;border:1px solid rgba(255,255,255,0.96);border-radius:5px;background:rgba(15,23,42,0.92);padding:1px 5px;font-size:10px;font-weight:700;color:#ffffff;box-shadow:0 2px 5px rgba(15,23,42,0.45);">
           ${safeName}
         </div>
       </div>
@@ -34,10 +34,10 @@ function createShelterPin(isBest, isUpwindSafe) {
     popupAnchor: [0, -14],
     html: `
       <div style="display:flex;flex-direction:column;align-items:center;">
-        <div style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:8px;background:${bg};border:${ring};box-shadow:0 2px 6px rgba(15,23,42,0.35);color:#ffffff;font-size:12px;font-weight:900;">
+        <div style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:8px;background:${bg};border:${ring};box-shadow:0 0 0 1.5px #ffffff,0 2px 6px rgba(15,23,42,0.45);color:#ffffff;font-size:12px;font-weight:900;">
           ▲
         </div>
-        <div style="margin-top:2px;white-space:nowrap;border-radius:5px;background:${bg};padding:1px 5px;font-size:9px;font-weight:800;color:#ffffff;">
+        <div style="margin-top:2px;white-space:nowrap;border:1px solid rgba(255,255,255,0.96);border-radius:5px;background:${bg};padding:1px 5px;font-size:9px;font-weight:800;color:#ffffff;box-shadow:0 2px 5px rgba(15,23,42,0.45);">
           ${label}
         </div>
       </div>
@@ -70,7 +70,7 @@ function createPlumeLabelIcon(plumeToLabel, bearingDeg, windSpeedKmh) {
     iconSize: [170, 28],
     iconAnchor: [85, 14],
     html: `
-      <div style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;border-radius:9999px;background:rgba(124,45,18,0.92);border:1.5px solid #fdba74;padding:3px 10px;font-size:11px;font-weight:800;color:#ffffff;box-shadow:0 4px 10px rgba(15,23,42,0.35);">
+      <div style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;border-radius:9999px;background:rgba(124,45,18,0.94);border:1.5px solid #ffffff;padding:3px 10px;font-size:11px;font-weight:800;color:#ffffff;box-shadow:0 0 0 1px rgba(15,23,42,0.5),0 4px 10px rgba(15,23,42,0.4);">
         <span>Abu → ${safeDir} (${deg}°) · ${speed} km/j</span>
       </div>
     `,
@@ -79,6 +79,7 @@ function createPlumeLabelIcon(plumeToLabel, bearingDeg, windSpeedKmh) {
 
 export default function WindEvacuationLayer({
   evacuationPlan,
+  selectedShelter,
   userPoint,
   familyMembers = [],
   viewMode = 'radius',
@@ -86,7 +87,7 @@ export default function WindEvacuationLayer({
   showShelters = true,
   showFamily = true,
 }) {
-  const best = evacuationPlan?.bestShelter
+  const best = selectedShelter || evacuationPlan?.bestShelter
   const isRadiusMode = viewMode === 'radius'
   const isWindMode = viewMode === 'wind'
 
@@ -101,6 +102,7 @@ export default function WindEvacuationLayer({
             center={[evacuationPlan.volcanoLat, evacuationPlan.volcanoLng]}
             radius={zone.radiusKm * 1000}
             pathOptions={{
+              className: 'sigap-map-contrast',
               color: zone.color,
               weight: zone.id === 'core' ? 2.5 : 1.75,
               dashArray: zone.dashArray || undefined,
@@ -134,8 +136,9 @@ export default function WindEvacuationLayer({
               userPoint,
             ]}
             pathOptions={{
-              color: evacuationPlan.userInDangerRadius ? '#dc2626' : '#0f172a',
-              weight: 2,
+              className: 'sigap-map-contrast',
+              color: evacuationPlan.userInDangerRadius ? '#f43f5e' : '#0891b2',
+              weight: 2.5,
               dashArray: '4 6',
               opacity: 0.65,
             }}
@@ -150,6 +153,7 @@ export default function WindEvacuationLayer({
             center={[evacuationPlan.volcanoLat, evacuationPlan.volcanoLng]}
             radius={evacuationPlan.dangerRadiusKm * 1000}
             pathOptions={{
+              className: 'sigap-map-contrast',
               color: '#dc2626',
               weight: 1.5,
               dashArray: '4 4',
@@ -162,10 +166,10 @@ export default function WindEvacuationLayer({
           {[...(evacuationPlan.ashZones || [])].reverse().map((z) => {
             const styleByZone =
               z.id === 'pekat'
-                ? { color: '#9a3412', weight: 2, fillColor: '#ea580c', fillOpacity: 0.34, dashArray: undefined }
+                ? { className: 'sigap-map-contrast', color: '#c2410c', weight: 2, fillColor: '#ea580c', fillOpacity: 0.34, dashArray: undefined }
                 : z.id === 'sedang'
-                  ? { color: '#b45309', weight: 1.75, fillColor: '#f59e0b', fillOpacity: 0.2, dashArray: '5 4' }
-                  : { color: '#92400e', weight: 1.5, fillColor: '#fbbf24', fillOpacity: 0.14, dashArray: '6 5' }
+                  ? { className: 'sigap-map-contrast', color: '#d97706', weight: 1.75, fillColor: '#f59e0b', fillOpacity: 0.2, dashArray: '5 4' }
+                  : { className: 'sigap-map-contrast', color: '#f59e0b', weight: 1.5, fillColor: '#fbbf24', fillOpacity: 0.14, dashArray: '6 5' }
             return (
               <Polygon key={z.id} positions={z.polygon} pathOptions={styleByZone}>
                 <Popup>
@@ -193,7 +197,8 @@ export default function WindEvacuationLayer({
                 evacuationPlan.plumeTipCoords,
               ]}
               pathOptions={{
-                color: '#c2410c',
+                className: 'sigap-map-contrast',
+                color: '#f97316',
                 weight: 3,
                 dashArray: '8 6',
                 opacity: 0.9,
@@ -228,7 +233,8 @@ export default function WindEvacuationLayer({
         <Polyline
           positions={[userPoint, [best.lat, best.lng]]}
           pathOptions={{
-            color: '#059669',
+            className: 'sigap-map-contrast',
+            color: '#10b981',
             weight: 4,
             dashArray: '8 6',
             opacity: 0.9,
@@ -298,7 +304,13 @@ export default function WindEvacuationLayer({
         <CircleMarker
           center={[best.lat, best.lng]}
           radius={14}
-          pathOptions={{ color: '#059669', weight: 2, fillOpacity: 0.08 }}
+          pathOptions={{
+            className: 'sigap-map-contrast',
+            color: '#ffffff',
+            weight: 4,
+            fillColor: '#10b981',
+            fillOpacity: 0.2,
+          }}
         />
       )}
     </>
