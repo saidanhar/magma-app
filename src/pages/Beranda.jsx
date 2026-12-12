@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet'
 import {
@@ -30,13 +30,12 @@ import {
   recordLocationHistory,
 } from '../api/client'
 import { useAsync } from '../hooks/useAsync'
+import { useSigap } from '../context/useSigap'
 import { LEVELS, formatDateTime } from '../lib/levels'
 import LevelBadge from '../components/LevelBadge'
 import { DataUnavailable, Loading } from '../components/Status'
 import OnboardingGuide from '../components/OnboardingGuide'
 import VolcanoMarkerLayer from '../components/VolcanoMarkerLayer'
-
-const DEFAULT_COORDS = { lat: -7.542, lng: 110.446, label: 'Contoh: Lereng Merapi, Magelang' }
 
 function parseBmkgCoords(coordStr) {
   if (!coordStr) return null
@@ -46,11 +45,12 @@ function parseBmkgCoords(coordStr) {
 }
 
 export default function Beranda() {
-  const [coords, setCoords] = useState(DEFAULT_COORDS)
-  const [gpsStatus, setGpsStatus] = useState('')
+  const { effectiveCoords, gpsState, requestGpsRefresh, demoMode } = useSigap()
+  const coords = effectiveCoords
   const [statPeriod, setStatPeriod] = useState(7)
   const [selectedLevel, setSelectedLevel] = useState(null)
   const [showGuide, setShowGuide] = useState(() => !localStorage.getItem('sigap_guide_done'))
+  const lastRecordedCoordRef = useRef('')
 
   const safety = useAsync(() => getSigapSafety(coords.lat, coords.lng), [coords.lat, coords.lng])
   const statusDate = useAsync(getVolcanoStatusDate, [])
@@ -67,50 +67,28 @@ export default function Beranda() {
     }
   }, [showGuide])
 
+  useEffect(() => {
+    const loc = safety.data?.location?.data
+    if (!loc || demoMode !== 'live' || gpsState.status !== 'active') return
+    const key = `${coords.lat.toFixed(3)},${coords.lng.toFixed(3)}`
+    if (lastRecordedCoordRef.current === key) return
+    lastRecordedCoordRef.current = key
+    recordLocationHistory({
+      lat: coords.lat,
+      lng: coords.lng,
+      kab_kota: loc.kab_kota,
+      provinsi: loc.provinsi,
+      volcanoName: loc.volcano?.namobj || null,
+      krb: loc.volcano?.indga || null,
+      groundMovement: loc.ground_movement?.unsur || null,
+      earthquake: loc.earthquake?.kelas || null,
+      tsunami: Boolean(loc.tsunami),
+    }).catch(() => {})
+  }, [coords.lat, coords.lng, demoMode, gpsState.status, safety.data])
+
   const closeGuide = () => {
     localStorage.setItem('sigap_guide_done', '1')
     setShowGuide(false)
-  }
-
-  const handleCheckMyGps = () => {
-    if (!navigator.geolocation) {
-      setGpsStatus('Browser tidak mendukung GPS.')
-      return
-    }
-    setGpsStatus('Mencari lokasi Anda...')
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const la = Number(pos.coords.latitude.toFixed(5))
-        const ln = Number(pos.coords.longitude.toFixed(5))
-        setGpsStatus('Lokasi GPS berhasil diperbarui.')
-        setCoords({
-          lat: la,
-          lng: ln,
-          label: 'Lokasi GPS Anda saat ini',
-        })
-        getSigapSafety(la, ln)
-          .then((res) => {
-            const loc = res?.location?.data
-            if (loc) {
-              recordLocationHistory({
-                lat: la,
-                lng: ln,
-                kab_kota: loc.kab_kota,
-                provinsi: loc.provinsi,
-                volcanoName: loc.volcano?.namobj || null,
-                krb: loc.volcano?.indga || null,
-                groundMovement: loc.ground_movement?.unsur || null,
-                earthquake: loc.earthquake?.kelas || null,
-                tsunami: Boolean(loc.tsunami),
-              }).catch(() => {})
-            }
-          })
-          .catch(() => {})
-      },
-      () => {
-        setGpsStatus('Izin lokasi belum aktif. Anda bisa memilih titik di halaman Peta.')
-      },
-    )
   }
 
   const locData = safety.data?.location
@@ -261,29 +239,69 @@ export default function Beranda() {
 
             <div className="glass-surface flex flex-col justify-between gap-4 rounded-3xl p-5">
               <div>
-                <h2 className="text-lg font-extrabold text-slate-900">Cek Posisi Anda</h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  Gunakan GPS HP Anda atau buka peta untuk mengetuk titik rumah, sekolah, atau kantor Anda.
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-lg font-extrabold text-slate-900">Lokasi GPS Otomatis</h2>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
+                      gpsState.status === 'active'
+                        ? 'bg-emerald-100 text-emerald-900'
+                        : gpsState.status === 'detecting'
+                          ? 'bg-sky-100 text-sky-900'
+                          : 'bg-amber-100 text-amber-950'
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        gpsState.status === 'active'
+                          ? 'bg-emerald-500 animate-pulse'
+                          : gpsState.status === 'detecting'
+                            ? 'bg-sky-500 animate-ping'
+                            : 'bg-amber-500'
+                      }`}
+                    />
+                    <span>
+                      {gpsState.status === 'active'
+                        ? 'GPS Aktif Otomatis'
+                        : gpsState.status === 'detecting'
+                          ? 'Mendeteksi GPS...'
+                          : 'Mode Lokasi Contoh'}
+                    </span>
+                  </span>
+                </div>
+                <p className="mt-2 text-sm text-slate-600">
+                  Lokasi GPS Anda dideteksi secara otomatis tanpa perlu menekan tombol. Anda juga dapat memilih titik rumah, sekolah, atau kantor di Peta.
                 </p>
-                {gpsStatus && <p className="mt-2 text-xs font-bold text-sky-800">{gpsStatus}</p>}
+                <p
+                  className={`mt-2.5 rounded-xl px-3 py-2 text-xs font-bold ${
+                    gpsState.status === 'active'
+                      ? 'bg-emerald-50/90 text-emerald-900'
+                      : gpsState.status === 'detecting'
+                        ? 'bg-sky-50/90 text-sky-900'
+                        : 'bg-amber-50/90 text-amber-950'
+                  }`}
+                >
+                  {gpsState.message}
+                </p>
               </div>
 
               <div className="space-y-2.5">
-                <button
-                  type="button"
-                  onClick={handleCheckMyGps}
-                  className="cta-sheen group relative inline-flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-sky-600 via-sky-700 to-blue-700 px-5 py-3 text-base font-extrabold text-white shadow-lg shadow-sky-700/25 ring-1 ring-inset ring-white/20 transition-all duration-200 hover:shadow-xl hover:brightness-105 active:scale-[0.98]"
-                >
-                  <Crosshair className="h-5 w-5 transition-transform duration-300 group-hover:rotate-45 group-hover:scale-110" />
-                  <span>Cek Lokasi Saya Sekarang</span>
-                </button>
                 <Link
                   to={`/peta?lat=${coords.lat}&lng=${coords.lng}`}
-                  className="group inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-sky-200/80 bg-gradient-to-b from-white to-sky-50/80 px-4 py-2 text-sm font-extrabold text-sky-900 shadow-xs transition-all duration-200 hover:border-sky-300 hover:shadow-md active:scale-[0.98]"
+                  className="cta-sheen group relative inline-flex min-h-[50px] w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-sky-600 via-sky-700 to-blue-700 px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-sky-700/25 ring-1 ring-inset ring-white/20 transition-all duration-200 hover:shadow-xl hover:brightness-105 active:scale-[0.98]"
                 >
-                  <Compass className="h-4 w-4 text-sky-700 transition-transform duration-300 group-hover:rotate-45" />
-                  <span>Pilih Titik di Peta</span>
+                  <Compass className="h-5 w-5 transition-transform duration-300 group-hover:rotate-45" />
+                  <span>Buka Peta &amp; Pantau Sebaran Abu</span>
                 </Link>
+                {(gpsState.status === 'denied' || gpsState.status === 'error') && (
+                  <button
+                    type="button"
+                    onClick={requestGpsRefresh}
+                    className="group inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-sky-200/80 bg-gradient-to-b from-white to-sky-50/80 px-4 py-2 text-xs font-extrabold text-sky-900 shadow-xs transition-all duration-200 hover:border-sky-300 hover:shadow-md active:scale-[0.98]"
+                  >
+                    <Crosshair className="h-4 w-4 text-sky-700" />
+                    <span>Coba Deteksi Ulang GPS</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -651,8 +669,8 @@ export default function Beranda() {
           {[
             {
               no: '1',
-              title: 'Cek Lokasi Anda',
-              text: 'Tekan tombol GPS atau ketuk titik di Peta untuk melihat kondisi zona rawan di sekitar Anda.',
+              title: 'Lokasi Terdeteksi Otomatis',
+              text: 'GPS lokasi Anda dicek otomatis saat membuka Beranda, atau ketuk titik mana saja di halaman Peta.',
             },
             {
               no: '2',

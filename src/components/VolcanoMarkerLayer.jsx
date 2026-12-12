@@ -30,7 +30,11 @@ function createVolcanoIcon(name, level, colorCode) {
   })
 }
 
-export default function VolcanoMarkerLayer({ volcanoes = [], onSelectCoords }) {
+export default function VolcanoMarkerLayer({
+  volcanoes = [],
+  onSelectCoords,
+  forceRadiusCircles = false,
+}) {
   return (
     <>
       {volcanoes.map((v, idx) => {
@@ -53,19 +57,21 @@ export default function VolcanoMarkerLayer({ volcanoes = [], onSelectCoords }) {
                 />
               ))}
 
-            {Number.isFinite(v.radiusKm) && v.radiusKm > 0 && (!v.polygons || v.polygons.length === 0) && (
-              <Circle
-                center={[v.lat, v.lng]}
-                radius={v.radiusKm * 1000}
-                pathOptions={{
-                  color: info.color,
-                  weight: 1.5,
-                  dashArray: '4 4',
-                  fillColor: info.color,
-                  fillOpacity: 0.12,
-                }}
-              />
-            )}
+            {Number.isFinite(v.radiusKm) &&
+              v.radiusKm > 0 &&
+              (forceRadiusCircles || !v.polygons || v.polygons.length === 0) && (
+                <Circle
+                  center={[v.lat, v.lng]}
+                  radius={v.radiusKm * 1000}
+                  pathOptions={{
+                    color: info.color,
+                    weight: forceRadiusCircles ? 2 : 1.5,
+                    dashArray: forceRadiusCircles ? undefined : '4 4',
+                    fillColor: info.color,
+                    fillOpacity: forceRadiusCircles ? 0.16 : 0.12,
+                  }}
+                />
+              )}
 
             <Marker position={[v.lat, v.lng]} icon={createVolcanoIcon(v.name, v.level, v.colorCode)}>
               <Popup>

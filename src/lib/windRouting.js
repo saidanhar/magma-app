@@ -206,7 +206,8 @@ export function computeWindAwareEvacuation({
   volcano,
   windFromDeg = 250,
   windSpeedKmh = 18,
-  ashLengthKm = 24,
+  windGustsKmh = null,
+  ashLengthKm = null,
 }) {
   if (!volcano || !Number.isFinite(userLat) || !Number.isFinite(userLng)) {
     return null
@@ -214,20 +215,76 @@ export function computeWindAwareEvacuation({
   const vLat = Number(volcano.ga_lat_gapi ?? volcano.lat)
   const vLng = Number(volcano.ga_lon_gapi ?? volcano.lng)
   const dangerRadiusKm = Number(volcano.radiusKm || (volcano.ga_status >= 4 ? 7 : volcano.ga_status >= 3 ? 5 : 3))
+  const effectiveAshLengthKm = Number.isFinite(ashLengthKm)
+    ? ashLengthKm
+    : Math.max(20, Math.min(45, Math.round(18 + Number(windSpeedKmh || 0) * 0.55)))
   const plumeBearing = windPlumeBearing(windFromDeg)
-  const ashCone = computeAshConePolygon(vLat, vLng, plumeBearing, ashLengthKm, 28)
+  const ashCone = computeAshConePolygon(vLat, vLng, plumeBearing, effectiveAshLengthKm, 28)
+  const ashZones = [
+    {
+      id: 'pekat',
+      label: 'Abu Pekat',
+      radiusKm: Number((effectiveAshLengthKm * 0.38).toFixed(1)),
+      polygon: computeAshConePolygon(vLat, vLng, plumeBearing, effectiveAshLengthKm * 0.38, 20),
+    },
+    {
+      id: 'sedang',
+      label: 'Abu Sedang',
+      radiusKm: Number((effectiveAshLengthKm * 0.7).toFixed(1)),
+      polygon: computeAshConePolygon(vLat, vLng, plumeBearing, effectiveAshLengthKm * 0.7, 25),
+    },
+    {
+      id: 'tipis',
+      label: 'Sebaran Angin Abu',
+      radiusKm: effectiveAshLengthKm,
+      polygon: ashCone,
+    },
+  ]
+  const plumeMidCoords = destinationPoint(vLat, vLng, plumeBearing, effectiveAshLengthKm * 0.52)
+  const plumeTipCoords = destinationPoint(vLat, vLng, plumeBearing, effectiveAshLengthKm)
+
+  const bufferRadiusKm = Number((dangerRadiusKm * 2).toFixed(1))
+  const watchRadiusKm = Math.max(15, Number((dangerRadiusKm * 3).toFixed(1)))
+  const impactZones = [
+    {
+      id: 'core',
+      label: 'Zona Terdampak Inti (Radius Bahaya)',
+      radiusKm: dangerRadiusKm,
+      color: '#dc2626',
+      fillOpacity: 0.24,
+      dashArray: null,
+    },
+    {
+      id: 'buffer',
+      label: 'Zona Terdampak Menengah',
+      radiusKm: bufferRadiusKm,
+      color: '#d97706',
+      fillOpacity: 0.12,
+      dashArray: '6 5',
+    },
+    {
+      id: 'watch',
+      label: 'Zona Pantauan Terdampak Luas',
+      radiusKm: watchRadiusKm,
+      color: '#0284c7',
+      fillOpacity: 0.05,
+      dashArray: '4 6',
+    },
+  ]
 
   const userDistFromVolcano = Number(distanceKm(vLat, vLng, userLat, userLng).toFixed(1))
   const userBearingFromVolcano = bearingDeg(vLat, vLng, userLat, userLng)
-  const userInAshCone = isPointInAshCone(userLat, userLng, vLat, vLng, plumeBearing, ashLengthKm, 28)
+  const userInAshCone = isPointInAshCone(userLat, userLng, vLat, vLng, plumeBearing, effectiveAshLengthKm, 28)
   const userInDangerRadius = userDistFromVolcano <= dangerRadiusKm
+  const userInBufferRadius = userDistFromVolcano <= bufferRadiusKm
+  const userInWatchRadius = userDistFromVolcano <= watchRadiusKm
 
   const rawShelters = getSheltersForVolcano(volcano)
   const rankedShelters = rawShelters
     .map((s) => {
       const distFromUser = Number(distanceKm(userLat, userLng, s.lat, s.lng).toFixed(1))
       const distFromCrater = Number(distanceKm(vLat, vLng, s.lat, s.lng).toFixed(1))
-      const inAshCone = isPointInAshCone(s.lat, s.lng, vLat, vLng, plumeBearing, ashLengthKm, 30)
+      const inAshCone = isPointInAshCone(s.lat, s.lng, vLat, vLng, plumeBearing, effectiveAshLengthKm, 30)
       const pathCrossesAsh = isPathInAshCone(
         userLat,
         userLng,
@@ -236,7 +293,7 @@ export function computeWindAwareEvacuation({
         vLat,
         vLng,
         plumeBearing,
-        ashLengthKm,
+        effectiveAshLengthKm,
         dangerRadiusKm,
       )
       const shelterBearingFromCrater = bearingDeg(vLat, vLng, s.lat, s.lng)
@@ -281,35 +338,46 @@ export function computeWindAwareEvacuation({
     volcanoLat: vLat,
     volcanoLng: vLng,
     dangerRadiusKm,
+    bufferRadiusKm,
+    watchRadiusKm,
+    impactZones,
     windFromDeg: normalizeDeg(windFromDeg),
     windFromLabel: compassLabel(windFromDeg),
     windSpeedKmh: Math.round(windSpeedKmh),
+    windGustsKmh: Number.isFinite(windGustsKmh) ? Math.round(windGustsKmh) : null,
     plumeBearing,
     plumeToLabel: compassLabel(plumeBearing),
+    ashLengthKm: effectiveAshLengthKm,
     ashCone,
+    ashZones,
+    plumeMidCoords,
+    plumeTipCoords,
     userDistFromVolcano,
     userDirectionFromVolcano: compassLabel(userBearingFromVolcano),
     userInAshCone,
     userInDangerRadius,
+    userInBufferRadius,
+    userInWatchRadius,
     shelters: rankedShelters,
     bestShelter: rankedShelters[0] || null,
   }
 }
 
 const windCache = new Map()
+const WIND_REALTIME_TTL_MS = 25 * 1000
 
-export async function fetchWindForPoint(lat, lng) {
+export async function fetchWindForPoint(lat, lng, { forceRefresh = false } = {}) {
   const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`
   const cached = windCache.get(key)
-  if (cached && Date.now() - cached.ts < 10 * 60 * 1000) {
+  if (!forceRefresh && cached && Date.now() - cached.ts < WIND_REALTIME_TTL_MS) {
     return cached.data
   }
 
   try {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 3200)
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&current=wind_speed_10m,wind_direction_10m`
-    const res = await fetch(url, { signal: controller.signal })
+    const timer = setTimeout(() => controller.abort(), 3500)
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kmh&timezone=auto`
+    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' })
     clearTimeout(timer)
     if (!res.ok) throw new Error('Open-Meteo unavailable')
     const json = await res.json()
@@ -318,8 +386,12 @@ export async function fetchWindForPoint(lat, lng) {
       const data = {
         windFromDeg: normalizeDeg(cur.wind_direction_10m),
         windSpeedKmh: Math.round(cur.wind_speed_10m),
+        windGustsKmh: Number.isFinite(cur.wind_gusts_10m) ? Math.round(cur.wind_gusts_10m) : null,
         plumeBearing: windPlumeBearing(cur.wind_direction_10m),
-        source: 'Open-Meteo Live',
+        observedAt: cur.time || new Date().toISOString(),
+        fetchedAt: new Date().toISOString(),
+        source: 'Open-Meteo Real-Time',
+        isLiveApi: true,
       }
       windCache.set(key, { ts: Date.now(), data })
       return data
@@ -334,8 +406,12 @@ export async function fetchWindForPoint(lat, lng) {
   const data = {
     windFromDeg: fallbackFrom,
     windSpeedKmh: fallbackSpeed,
+    windGustsKmh: fallbackSpeed + 6,
     plumeBearing: windPlumeBearing(fallbackFrom),
+    observedAt: new Date().toISOString(),
+    fetchedAt: new Date().toISOString(),
     source: 'Estimasi Angin Regional',
+    isLiveApi: false,
   }
   windCache.set(key, { ts: Date.now(), data })
   return data

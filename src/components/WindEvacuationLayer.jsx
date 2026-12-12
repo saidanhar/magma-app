@@ -1,5 +1,5 @@
 import L from 'leaflet'
-import { CircleMarker, Marker, Polygon, Polyline, Popup } from 'react-leaflet'
+import { Circle, CircleMarker, Marker, Polygon, Polyline, Popup } from 'react-leaflet'
 
 function createFamilyPin(name, riskLevel) {
   const color =
@@ -45,50 +45,185 @@ function createShelterPin(isBest, isUpwindSafe) {
   })
 }
 
+function createWindArrowIcon(bearingDeg) {
+  const deg = Math.round(Number(bearingDeg || 0))
+  return L.divIcon({
+    className: 'sigap-wind-arrow',
+    iconSize: [32, 32],
+    iconAnchor: [16, 16],
+    html: `
+      <div style="display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9999px;background:rgba(255,255,255,0.92);border:2px solid #ea580c;box-shadow:0 2px 8px rgba(15,23,42,0.3);transform:rotate(${deg}deg);">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="#ea580c" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2L19.5 20L12 15.8L4.5 20L12 2Z"/>
+        </svg>
+      </div>
+    `,
+  })
+}
+
+function createPlumeLabelIcon(plumeToLabel, bearingDeg, windSpeedKmh) {
+  const safeDir = String(plumeToLabel || '').replace(/[<>&'"]/g, '')
+  const deg = Math.round(Number(bearingDeg || 0))
+  const speed = Math.round(Number(windSpeedKmh || 0))
+  return L.divIcon({
+    className: 'sigap-plume-label',
+    iconSize: [170, 28],
+    iconAnchor: [85, 14],
+    html: `
+      <div style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;border-radius:9999px;background:rgba(124,45,18,0.92);border:1.5px solid #fdba74;padding:3px 10px;font-size:11px;font-weight:800;color:#ffffff;box-shadow:0 4px 10px rgba(15,23,42,0.35);">
+        <span>Abu → ${safeDir} (${deg}°) · ${speed} km/j</span>
+      </div>
+    `,
+  })
+}
+
 export default function WindEvacuationLayer({
   evacuationPlan,
   userPoint,
   familyMembers = [],
+  viewMode = 'radius',
   showWind = true,
   showShelters = true,
   showFamily = true,
 }) {
   const best = evacuationPlan?.bestShelter
+  const isRadiusMode = viewMode === 'radius'
+  const isWindMode = viewMode === 'wind'
 
   return (
     <>
-      {/* 1. Volcanic Ash Dispersion Cone */}
-      {showWind && evacuationPlan?.ashCone?.length > 2 && (
-        <Polygon
-          positions={evacuationPlan.ashCone}
-          pathOptions={{
-            color: '#92400e',
-            weight: 2,
-            dashArray: '6 5',
-            fillColor: '#f59e0b',
-            fillOpacity: 0.24,
-          }}
-        >
-          <Popup>
-            <div className="text-xs space-y-1">
-              <p className="font-extrabold text-amber-950">
-                Zona Kerucut Sebaran Abu — G. {evacuationPlan.volcanoName}
-              </p>
-              <p>
-                Angin dari arah <b>{evacuationPlan.windFromLabel}</b> ({evacuationPlan.windSpeedKmh} km/jam).
-              </p>
-              <p>
-                Abu bertiup ke arah <b>{evacuationPlan.plumeToLabel}</b> ({evacuationPlan.plumeBearing}°).
-              </p>
-              <p className="text-amber-800 font-semibold">
-                Hindari rute evakuasi di dalam area kerucut oranye ini.
-              </p>
-            </div>
-          </Popup>
-        </Polygon>
+      {/* OPSI 1: Jangkauan Bulat Terdampak (3 concentric rings around focused volcano) */}
+      {isRadiusMode &&
+        evacuationPlan &&
+        (evacuationPlan.impactZones || []).map((zone) => (
+          <Circle
+            key={zone.id}
+            center={[evacuationPlan.volcanoLat, evacuationPlan.volcanoLng]}
+            radius={zone.radiusKm * 1000}
+            pathOptions={{
+              color: zone.color,
+              weight: zone.id === 'core' ? 2.5 : 1.75,
+              dashArray: zone.dashArray || undefined,
+              fillColor: zone.color,
+              fillOpacity: zone.fillOpacity,
+            }}
+          >
+            <Popup>
+              <div className="space-y-1 text-xs">
+                <p className="font-extrabold text-slate-900">{zone.label}</p>
+                <p>
+                  G. {evacuationPlan.volcanoName} · Radius <b>{zone.radiusKm} km</b> dari kawah
+                </p>
+                <p className="text-slate-600">
+                  Jarak titik Anda saat ini: <b>{evacuationPlan.userDistFromVolcano} km</b>
+                </p>
+              </div>
+            </Popup>
+          </Circle>
+        ))}
+
+      {/* Subtle radial distance line in Radius mode */}
+      {isRadiusMode &&
+        evacuationPlan &&
+        userPoint &&
+        evacuationPlan.userDistFromVolcano > 0.2 &&
+        evacuationPlan.userDistFromVolcano <= 120 && (
+          <Polyline
+            positions={[
+              [evacuationPlan.volcanoLat, evacuationPlan.volcanoLng],
+              userPoint,
+            ]}
+            pathOptions={{
+              color: evacuationPlan.userInDangerRadius ? '#dc2626' : '#0f172a',
+              weight: 2,
+              dashArray: '4 6',
+              opacity: 0.65,
+            }}
+          />
+        )}
+
+      {/* OPSI 2: Arah Mata Angin & Sebaran Abu Vulkanik Real-Time */}
+      {isWindMode && showWind && evacuationPlan && (
+        <>
+          {/* Baseline core crater danger ring for context */}
+          <Circle
+            center={[evacuationPlan.volcanoLat, evacuationPlan.volcanoLng]}
+            radius={evacuationPlan.dangerRadiusKm * 1000}
+            pathOptions={{
+              color: '#dc2626',
+              weight: 1.5,
+              dashArray: '4 4',
+              fillColor: '#ef4444',
+              fillOpacity: 0.14,
+            }}
+          />
+
+          {/* Layered ash dispersion cones (tipis -> sedang -> pekat) */}
+          {[...(evacuationPlan.ashZones || [])].reverse().map((z) => {
+            const styleByZone =
+              z.id === 'pekat'
+                ? { color: '#9a3412', weight: 2, fillColor: '#ea580c', fillOpacity: 0.34, dashArray: undefined }
+                : z.id === 'sedang'
+                  ? { color: '#b45309', weight: 1.75, fillColor: '#f59e0b', fillOpacity: 0.2, dashArray: '5 4' }
+                  : { color: '#92400e', weight: 1.5, fillColor: '#fbbf24', fillOpacity: 0.14, dashArray: '6 5' }
+            return (
+              <Polygon key={z.id} positions={z.polygon} pathOptions={styleByZone}>
+                <Popup>
+                  <div className="space-y-1 text-xs">
+                    <p className="font-extrabold text-amber-950">
+                      {z.label} — G. {evacuationPlan.volcanoName}
+                    </p>
+                    <p>
+                      Angin dari arah <b>{evacuationPlan.windFromLabel}</b> ({evacuationPlan.windSpeedKmh} km/jam).
+                    </p>
+                    <p>
+                      Abu bertiup ke arah <b>{evacuationPlan.plumeToLabel}</b> ({Math.round(evacuationPlan.plumeBearing)}°), proyeksi ±{z.radiusKm} km.
+                    </p>
+                  </div>
+                </Popup>
+              </Polygon>
+            )
+          })}
+
+          {/* Centerline wind trajectory & directional arrow */}
+          {evacuationPlan.plumeTipCoords && (
+            <Polyline
+              positions={[
+                [evacuationPlan.volcanoLat, evacuationPlan.volcanoLng],
+                evacuationPlan.plumeTipCoords,
+              ]}
+              pathOptions={{
+                color: '#c2410c',
+                weight: 3,
+                dashArray: '8 6',
+                opacity: 0.9,
+              }}
+            />
+          )}
+
+          {evacuationPlan.plumeMidCoords && (
+            <Marker
+              position={evacuationPlan.plumeMidCoords}
+              icon={createWindArrowIcon(evacuationPlan.plumeBearing)}
+              interactive={false}
+            />
+          )}
+
+          {evacuationPlan.plumeTipCoords && (
+            <Marker
+              position={evacuationPlan.plumeTipCoords}
+              icon={createPlumeLabelIcon(
+                evacuationPlan.plumeToLabel,
+                evacuationPlan.plumeBearing,
+                evacuationPlan.windSpeedKmh,
+              )}
+              interactive={false}
+            />
+          )}
+        </>
       )}
 
-      {/* 2. Safe Wind-Aware Evacuation Route Line */}
+      {/* Safe Wind-Aware Evacuation Route Line */}
       {showShelters && userPoint && best && (
         <Polyline
           positions={[userPoint, [best.lat, best.lng]]}
@@ -101,7 +236,7 @@ export default function WindEvacuationLayer({
         />
       )}
 
-      {/* 3. Evacuation Shelters */}
+      {/* Evacuation Shelters */}
       {showShelters &&
         (evacuationPlan?.shelters || []).map((s) => {
           const isBest = best?.id === s.id
@@ -140,7 +275,7 @@ export default function WindEvacuationLayer({
           )
         })}
 
-      {/* 4. Family Radar Pins */}
+      {/* Family Radar Pins */}
       {showFamily &&
         familyMembers.map((fam) => (
           <Marker

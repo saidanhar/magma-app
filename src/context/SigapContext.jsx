@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FALLBACK_VOLCANOES } from '../data/fallbackData'
 import { getVolcanoList } from '../api/client'
 import { useAsync } from '../hooks/useAsync'
@@ -46,6 +46,18 @@ function loadJson(key, fallback) {
 
 export function SigapProvider({ children }) {
   const [userCoords, setUserCoords] = useState(DEFAULT_USER_COORDS)
+  const [gpsState, setGpsState] = useState(() => {
+    const supported = typeof navigator !== 'undefined' && Boolean(navigator.geolocation)
+    return {
+      status: supported ? 'detecting' : 'unsupported',
+      accuracy: null,
+      updatedAt: null,
+      message: supported
+        ? 'Mendeteksi lokasi GPS Anda secara otomatis...'
+        : 'Browser belum mendukung deteksi GPS otomatis.',
+    }
+  })
+  const lastGpsRef = useRef(null)
   const [demoMode, setDemoMode] = useState('live')
   const [demoPanelOpen, setDemoPanelOpen] = useState(false)
   const [familyList, setFamilyList] = useState(() => {
@@ -79,6 +91,74 @@ export function SigapProvider({ children }) {
         : FALLBACK_VOLCANOES,
     [volcanoListRes.data],
   )
+
+  const applyGpsPosition = useCallback((pos) => {
+    const la = Number(pos.coords.latitude.toFixed(5))
+    const ln = Number(pos.coords.longitude.toFixed(5))
+    if (!Number.isFinite(la) || !Number.isFinite(ln)) return
+    const accuracy = Number.isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : null
+    const nowIso = new Date().toISOString()
+
+    setGpsState({
+      status: 'active',
+      accuracy,
+      updatedAt: nowIso,
+      message: accuracy
+        ? `Lokasi GPS terdeteksi otomatis (akurasi ±${accuracy} m).`
+        : 'Lokasi GPS terdeteksi otomatis.',
+    })
+
+    const prev = lastGpsRef.current
+    if (!prev || Math.abs(prev.lat - la) > 0.0004 || Math.abs(prev.lng - ln) > 0.0004) {
+      lastGpsRef.current = { lat: la, lng: ln }
+      setUserCoords({
+        lat: la,
+        lng: ln,
+        label: 'Lokasi GPS Anda saat ini (Otomatis)',
+      })
+    }
+  }, [])
+
+  const handleGpsError = useCallback((err) => {
+    const isDenied = err?.code === 1
+    setGpsState((prev) => {
+      if (prev.status === 'active') return prev
+      return {
+        status: isDenied ? 'denied' : 'error',
+        accuracy: null,
+        updatedAt: null,
+        message: isDenied
+          ? 'Izin GPS belum aktif — menampilkan lokasi contoh. Aktifkan izin lokasi di browser atau ketuk titik di Peta.'
+          : 'Sinyal GPS belum tersedia — menampilkan lokasi contoh.',
+      }
+    })
+  }, [])
+
+  const requestGpsRefresh = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return
+    setGpsState((prev) => ({
+      ...prev,
+      status: 'detecting',
+      message: 'Mendeteksi ulang lokasi GPS secara otomatis...',
+    }))
+    navigator.geolocation.getCurrentPosition(applyGpsPosition, handleGpsError, {
+      enableHighAccuracy: true,
+      timeout: 10000,
+      maximumAge: 15000,
+    })
+  }, [applyGpsPosition, handleGpsError])
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return undefined
+    const opts = { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    navigator.geolocation.getCurrentPosition(applyGpsPosition, handleGpsError, opts)
+    const watchId = navigator.geolocation.watchPosition(applyGpsPosition, handleGpsError, {
+      enableHighAccuracy: true,
+      timeout: 15000,
+      maximumAge: 30000,
+    })
+    return () => navigator.geolocation.clearWatch(watchId)
+  }, [applyGpsPosition, handleGpsError])
 
   const activeScenario = DEMO_SCENARIOS[demoMode] || DEMO_SCENARIOS.live
   const effectiveCoords = activeScenario.coords || userCoords
@@ -379,6 +459,8 @@ export function SigapProvider({ children }) {
     userCoords,
     setUserCoords,
     effectiveCoords,
+    gpsState,
+    requestGpsRefresh,
     demoMode,
     activeScenario,
     demoPanelOpen,

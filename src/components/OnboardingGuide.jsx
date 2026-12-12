@@ -7,8 +7,8 @@ const STEPS = [
   {
     step: 1,
     icon: MapPin,
-    title: 'Cek Lokasi Anda',
-    desc: 'Tekan tombol cek lokasi agar Anda langsung tahu status bahaya di sekitar tempat tinggal Anda.',
+    title: 'Lokasi Terdeteksi Otomatis',
+    desc: 'SIGAP otomatis membaca lokasi GPS Anda saat beranda dibuka agar status bahaya di sekitar langsung tampil.',
   },
   {
     step: 2,

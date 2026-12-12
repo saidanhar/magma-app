@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
   BookmarkPlus,
+  CircleDot,
   Compass,
   Crosshair,
   HeartHandshake,
@@ -13,6 +14,7 @@ import {
   MessageCircle,
   Mountain,
   Navigation,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -41,6 +43,7 @@ import { computeWindAwareEvacuation, distanceKm, fetchWindForPoint } from '../li
 import { buildVoiceMessage, speakGuidance, stopSpeech } from '../lib/voiceAlert'
 import { DataUnavailable, Loading } from '../components/Status'
 import VolcanoMarkerLayer from '../components/VolcanoMarkerLayer'
+import WindCompassRose from '../components/WindCompassRose'
 import WindEvacuationLayer from '../components/WindEvacuationLayer'
 
 function MapController({ center, zoom = 10 }) {
@@ -91,8 +94,9 @@ export default function Peta() {
   const [pointWind, setPointWind] = useState(null)
   const [speakingEvac, setSpeakingEvac] = useState(false)
 
+  const [mapViewMode, setMapViewMode] = useState('radius') // 'radius' | 'wind'
+  const [windRefreshing, setWindRefreshing] = useState(false)
   const [showVolcanoes, setShowVolcanoes] = useState(true)
-  const [showWind, setShowWind] = useState(true)
   const [showShelters, setShowShelters] = useState(true)
   const [showFamily, setShowFamily] = useState(true)
   const [showEq, setShowEq] = useState(true)
@@ -111,10 +115,6 @@ export default function Peta() {
     setManualLng(String(ln))
     setSaveMsg('')
     setHasil({ data: null, loading: true, error: null })
-
-    if (demoMode === 'live') {
-      fetchWindForPoint(la, ln).then((w) => setPointWind(w))
-    }
 
     getLocationHazard(la, ln)
       .then((data) => {
@@ -147,17 +147,10 @@ export default function Peta() {
       .then(() => {
         if (cancelled) return null
         setPoint([la, ln])
-        if (qLat || demoMode !== 'live') {
-          setFlyTo([la, ln])
-        }
+        setFlyTo([la, ln])
         setManualLat(String(la))
         setManualLng(String(ln))
         setHasil({ data: null, loading: true, error: null })
-        if (demoMode === 'live') {
-          fetchWindForPoint(la, ln).then((w) => {
-            if (!cancelled) setPointWind(w)
-          })
-        }
         return getLocationHazard(la, ln)
       })
       .then((data) => {
@@ -210,7 +203,6 @@ export default function Peta() {
     () => point || [effectiveCoords.lat, effectiveCoords.lng],
     [point, effectiveCoords.lat, effectiveCoords.lng],
   )
-  const activeWind = demoMode !== 'live' ? effectiveWind : pointWind || effectiveWind
 
   const nearestVolcano = useMemo(() => {
     if (demoMode !== 'live' && activeScenario.volcanoOverride) {
@@ -225,6 +217,43 @@ export default function Peta() {
     return ranked[0] || null
   }, [demoMode, activeScenario, effectiveVolcanoes, activePoint])
 
+  const volcanoWindLat = nearestVolcano?.ga_lat_gapi ?? activePoint[0]
+  const volcanoWindLng = nearestVolcano?.ga_lon_gapi ?? activePoint[1]
+
+  // Real-time wind polling at the focused volcano coordinates every 30s
+  useEffect(() => {
+    if (demoMode !== 'live') return undefined
+    let cancelled = false
+
+    const syncWind = (forceRefresh = false) => {
+      fetchWindForPoint(volcanoWindLat, volcanoWindLng, { forceRefresh }).then((w) => {
+        if (!cancelled) setPointWind(w)
+      })
+    }
+
+    syncWind(false)
+    const timer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        syncWind(true)
+      }
+    }, 30000)
+
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [demoMode, volcanoWindLat, volcanoWindLng])
+
+  const handleRefreshWindNow = () => {
+    if (demoMode !== 'live') return
+    setWindRefreshing(true)
+    fetchWindForPoint(volcanoWindLat, volcanoWindLng, { forceRefresh: true })
+      .then((w) => setPointWind(w))
+      .finally(() => setWindRefreshing(false))
+  }
+
+  const activeWind = demoMode !== 'live' ? effectiveWind : pointWind || effectiveWind
+
   const mapEvacPlan = useMemo(
     () =>
       computeWindAwareEvacuation({
@@ -233,6 +262,7 @@ export default function Peta() {
         volcano: nearestVolcano,
         windFromDeg: activeWind.windFromDeg,
         windSpeedKmh: activeWind.windSpeedKmh,
+        windGustsKmh: activeWind.windGustsKmh ?? null,
       }),
     [activePoint, nearestVolcano, activeWind],
   )
@@ -328,97 +358,167 @@ export default function Peta() {
         </div>
       </div>
 
-      {/* Map Controls */}
-      <div className="glass-card grid gap-4 rounded-3xl p-4 lg:grid-cols-2">
-        <div className="space-y-2">
-          <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase text-slate-500">
-            <Layers className="h-4 w-4 text-sky-700" />
-            <span>Lapisan Peta & Evakuasi</span>
+      {/* 2 OPSI TAMPILAN PETA + LAYER CONTROLS */}
+      <div className="glass-card space-y-4 rounded-3xl p-4 sm:p-5">
+        <div>
+          <p className="text-xs font-extrabold uppercase tracking-wide text-slate-500">
+            Pilih Mode Tampilan Dampak Gunung Api
           </p>
-          <div className="flex flex-wrap gap-3 text-sm font-semibold text-slate-700">
-            <label className="inline-flex min-h-[36px] items-center gap-2">
-              <input type="checkbox" checked={showVolcanoes} onChange={(e) => setShowVolcanoes(e.target.checked)} />
-              <span>Gunung Api</span>
-            </label>
-            <label className="inline-flex min-h-[36px] items-center gap-2">
-              <input type="checkbox" checked={showWind} onChange={(e) => setShowWind(e.target.checked)} />
-              <span>Kerucut Angin Abu</span>
-            </label>
-            <label className="inline-flex min-h-[36px] items-center gap-2">
-              <input type="checkbox" checked={showShelters} onChange={(e) => setShowShelters(e.target.checked)} />
-              <span>Rute & Posko Aman</span>
-            </label>
-            <label className="inline-flex min-h-[36px] items-center gap-2">
-              <input type="checkbox" checked={showFamily} onChange={(e) => setShowFamily(e.target.checked)} />
-              <span>Radar Keluarga</span>
-            </label>
-            <label className="inline-flex min-h-[36px] items-center gap-2">
-              <input type="checkbox" checked={showEq} onChange={(e) => setShowEq(e.target.checked)} />
-              <span>Gempa</span>
-            </label>
-            <label className="inline-flex min-h-[36px] items-center gap-2">
-              <input type="checkbox" checked={showGm} onChange={(e) => setShowGm(e.target.checked)} />
-              <span>Longsor</span>
-            </label>
-            <label className="inline-flex min-h-[36px] items-center gap-2">
-              <input type="checkbox" checked={showWms} onChange={(e) => setShowWms(e.target.checked)} />
-              <span>WMS PVMBG</span>
-            </label>
+          <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setMapViewMode('radius')}
+              className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-3.5 text-left transition-all ${
+                mapViewMode === 'radius'
+                  ? 'border-rose-500 bg-gradient-to-br from-rose-50 via-orange-50 to-white shadow-md shadow-rose-900/10'
+                  : 'border-slate-200/80 bg-white/75 hover:border-slate-300 hover:bg-white'
+              }`}
+            >
+              <div
+                className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                  mapViewMode === 'radius' ? 'bg-rose-600 text-white' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                <CircleDot className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-extrabold text-slate-900">
+                    1. Jangkauan Bulat Terdampak
+                  </span>
+                  {mapViewMode === 'radius' && (
+                    <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                      AKTIF
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                  Lingkaran radius terdampak (zona inti, menengah, dan pantauan luas) di sekitar kawah gunung api.
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMapViewMode('wind')}
+              className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-3.5 text-left transition-all ${
+                mapViewMode === 'wind'
+                  ? 'border-amber-500 bg-gradient-to-br from-amber-50 via-orange-50 to-white shadow-md shadow-amber-900/10'
+                  : 'border-slate-200/80 bg-white/75 hover:border-slate-300 hover:bg-white'
+              }`}
+            >
+              <div
+                className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                  mapViewMode === 'wind' ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                <Wind className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-extrabold text-slate-900">
+                    2. Arah Mata Angin Abu (Real-Time)
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-600" />
+                    <span>LIVE</span>
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                  Arah mata angin &amp; kerucut sebaran abu vulkanik yang terbawa angin secara real-time.
+                </p>
+              </div>
+            </button>
           </div>
-          {showWms && (
-            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-              <input
-                value={wmsLayer}
-                onChange={(e) => setWmsLayer(e.target.value)}
-                placeholder="workspace:nama_layer"
-                className="min-w-[200px] flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono"
-              />
-              {workspaces.length > 0 && (
-                <span className="text-slate-500">Workspaces: {workspaces.join(', ')}</span>
-              )}
-              <input
-                type="range"
-                min="0.2"
-                max="1"
-                step="0.05"
-                value={wmsOpacity}
-                onChange={(e) => setWmsOpacity(Number(e.target.value))}
-                className="w-24"
-              />
-            </div>
-          )}
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            checkLocation({ lat: Number(manualLat), lng: Number(manualLng) })
-          }}
-          className="flex flex-wrap items-end gap-2"
-        >
-          <div className="min-w-[110px] flex-1">
-            <label className="block text-xs font-bold text-slate-600">Latitude (-11.5 .. 6.5)</label>
-            <input
-              value={manualLat}
-              onChange={(e) => setManualLat(e.target.value)}
-              className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm"
-            />
+        <div className="grid gap-4 border-t border-slate-200/70 pt-3.5 lg:grid-cols-2">
+          <div className="space-y-2">
+            <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase text-slate-500">
+              <Layers className="h-4 w-4 text-sky-700" />
+              <span>Lapisan Pendukung Peta</span>
+            </p>
+            <div className="flex flex-wrap gap-3 text-sm font-semibold text-slate-700">
+              <label className="inline-flex min-h-[36px] items-center gap-2">
+                <input type="checkbox" checked={showVolcanoes} onChange={(e) => setShowVolcanoes(e.target.checked)} />
+                <span>Gunung Api</span>
+              </label>
+              <label className="inline-flex min-h-[36px] items-center gap-2">
+                <input type="checkbox" checked={showShelters} onChange={(e) => setShowShelters(e.target.checked)} />
+                <span>Rute &amp; Posko Aman</span>
+              </label>
+              <label className="inline-flex min-h-[36px] items-center gap-2">
+                <input type="checkbox" checked={showFamily} onChange={(e) => setShowFamily(e.target.checked)} />
+                <span>Radar Keluarga</span>
+              </label>
+              <label className="inline-flex min-h-[36px] items-center gap-2">
+                <input type="checkbox" checked={showEq} onChange={(e) => setShowEq(e.target.checked)} />
+                <span>Gempa</span>
+              </label>
+              <label className="inline-flex min-h-[36px] items-center gap-2">
+                <input type="checkbox" checked={showGm} onChange={(e) => setShowGm(e.target.checked)} />
+                <span>Longsor</span>
+              </label>
+              <label className="inline-flex min-h-[36px] items-center gap-2">
+                <input type="checkbox" checked={showWms} onChange={(e) => setShowWms(e.target.checked)} />
+                <span>WMS PVMBG</span>
+              </label>
+            </div>
+            {showWms && (
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                <input
+                  value={wmsLayer}
+                  onChange={(e) => setWmsLayer(e.target.value)}
+                  placeholder="workspace:nama_layer"
+                  className="min-w-[200px] flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono"
+                />
+                {workspaces.length > 0 && (
+                  <span className="text-slate-500">Workspaces: {workspaces.join(', ')}</span>
+                )}
+                <input
+                  type="range"
+                  min="0.2"
+                  max="1"
+                  step="0.05"
+                  value={wmsOpacity}
+                  onChange={(e) => setWmsOpacity(Number(e.target.value))}
+                  className="w-24"
+                />
+              </div>
+            )}
           </div>
-          <div className="min-w-[110px] flex-1">
-            <label className="block text-xs font-bold text-slate-600">Longitude (94.5 .. 141.5)</label>
-            <input
-              value={manualLng}
-              onChange={(e) => setManualLng(e.target.value)}
-              className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm"
-            />
-          </div>
-          <button
-            type="submit"
-            className="min-h-[42px] rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800"
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              checkLocation({ lat: Number(manualLat), lng: Number(manualLng) })
+            }}
+            className="flex flex-wrap items-end gap-2"
           >
-            Cek Titik
-          </button>
-        </form>
+            <div className="min-w-[110px] flex-1">
+              <label className="block text-xs font-bold text-slate-600">Latitude (-11.5 .. 6.5)</label>
+              <input
+                value={manualLat}
+                onChange={(e) => setManualLat(e.target.value)}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm"
+              />
+            </div>
+            <div className="min-w-[110px] flex-1">
+              <label className="block text-xs font-bold text-slate-600">Longitude (94.5 .. 141.5)</label>
+              <input
+                value={manualLng}
+                onChange={(e) => setManualLng(e.target.value)}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              className="min-h-[42px] cursor-pointer rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800"
+            >
+              Cek Titik
+            </button>
+          </form>
+        </div>
       </div>
 
       {/* Map + Result + Wind-Aware Evacuation Panel */}
@@ -481,6 +581,7 @@ export default function Peta() {
                 <VolcanoMarkerLayer
                   volcanoes={mergedMapVolcanoes}
                   onSelectCoords={checkLocation}
+                  forceRadiusCircles={mapViewMode === 'radius'}
                 />
               )}
 
@@ -488,7 +589,8 @@ export default function Peta() {
                 evacuationPlan={mapEvacPlan}
                 userPoint={activePoint}
                 familyMembers={evaluatedFamily}
-                showWind={showWind}
+                viewMode={mapViewMode}
+                showWind={mapViewMode === 'wind'}
                 showShelters={showShelters}
                 showFamily={showFamily}
               />
@@ -562,25 +664,51 @@ export default function Peta() {
             </MapContainer>
           </div>
 
-          {/* KARTU TELEMETRI CEPAT & LEGENDA SIMBOL PETA (PENGISI RUANG BAWAH PETA) */}
+          {/* KOMPAS REAL-TIME ARAH MATA ANGIN (SAAT OPSI 2 AKTIF) */}
+          {mapViewMode === 'wind' && mapEvacPlan && (
+            <WindCompassRose
+              plan={mapEvacPlan}
+              windData={activeWind}
+              isLive={demoMode === 'live'}
+              refreshing={windRefreshing}
+              onRefresh={demoMode === 'live' ? handleRefreshWindNow : undefined}
+            />
+          )}
+
+          {/* KARTU TELEMETRI CEPAT & LEGENDA SIMBOL PETA */}
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="glass-card rounded-2xl p-4">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-slate-500">
-                <Wind className="h-4 w-4 text-sky-600" />
-                <span>Arah & Laju Angin</span>
+            {mapViewMode === 'radius' ? (
+              <div className="glass-card rounded-2xl p-4">
+                <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-slate-500">
+                  <CircleDot className="h-4 w-4 text-rose-600" />
+                  <span>Jangkauan Bulat Inti</span>
+                </div>
+                <p className="mt-1.5 text-lg font-extrabold text-slate-900">
+                  Radius {mapEvacPlan?.dangerRadiusKm ?? '-'} km
+                </p>
+                <p className="mt-0.5 text-xs font-medium text-slate-600">
+                  Menengah {mapEvacPlan?.bufferRadiusKm ?? '-'} km · Pantauan {mapEvacPlan?.watchRadiusKm ?? '-'} km
+                </p>
               </div>
-              <p className="mt-1.5 text-lg font-extrabold text-slate-900">
-                Ke {mapEvacPlan?.plumeToLabel || '-'}
-              </p>
-              <p className="mt-0.5 text-xs font-medium text-slate-600">
-                Kecepatan {activeWind.windSpeedKmh} km/jam (dari {mapEvacPlan?.windFromLabel || '-'})
-              </p>
-            </div>
+            ) : (
+              <div className="glass-card rounded-2xl p-4">
+                <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-slate-500">
+                  <Wind className="h-4 w-4 text-amber-600" />
+                  <span>Arah &amp; Laju Angin Abu</span>
+                </div>
+                <p className="mt-1.5 text-lg font-extrabold text-slate-900">
+                  Ke {mapEvacPlan?.plumeToLabel || '-'} ({Math.round(mapEvacPlan?.plumeBearing ?? 0)}°)
+                </p>
+                <p className="mt-0.5 text-xs font-medium text-slate-600">
+                  {activeWind.windSpeedKmh} km/jam (dari {mapEvacPlan?.windFromLabel || '-'})
+                </p>
+              </div>
+            )}
 
             <div className="glass-card rounded-2xl p-4">
               <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-slate-500">
                 <Mountain className="h-4 w-4 text-orange-600" />
-                <span>Jarak ke Kawah</span>
+                <span>Jarak Titik ke Kawah</span>
               </div>
               <p className="mt-1.5 text-lg font-extrabold text-slate-900">
                 {mapEvacPlan?.userDistFromVolcano ?? '-'} km
@@ -611,7 +739,11 @@ export default function Peta() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
                 <Info className="h-4 w-4 text-sky-700" />
-                <span>Panduan Simbol & Jalur Evakuasi Peta</span>
+                <span>
+                  {mapViewMode === 'radius'
+                    ? 'Panduan Simbol Jangkauan Bulat Terdampak'
+                    : 'Panduan Simbol Arah Mata Angin Abu & Evakuasi'}
+                </span>
               </h3>
               <span className="text-xs font-semibold text-slate-500">
                 Ketuk mana saja di peta untuk memindahkan titik pemeriksaan
@@ -627,11 +759,49 @@ export default function Peta() {
                 </div>
               </div>
 
+              {mapViewMode === 'radius' ? (
+                <>
+                  <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
+                    <span className="h-4 w-4 shrink-0 rounded-full border-2 border-rose-600 bg-rose-500/30" />
+                    <div>
+                      <p className="font-extrabold text-slate-900">Lingkaran Merah (Inti)</p>
+                      <p className="text-slate-600">Zona radius bahaya langsung kawah</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
+                    <span className="h-4 w-4 shrink-0 rounded-full border-2 border-dashed border-amber-600 bg-amber-400/25" />
+                    <div>
+                      <p className="font-extrabold text-slate-900">Lingkaran Oranye &amp; Biru</p>
+                      <p className="text-slate-600">Zona terdampak menengah &amp; pantauan luas</p>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
+                    <span className="h-4 w-4 shrink-0 rounded-sm border border-amber-700 bg-amber-400/50" />
+                    <div>
+                      <p className="font-extrabold text-slate-900">Kerucut Sebaran Abu</p>
+                      <p className="text-slate-600">Zona abu pekat, sedang &amp; sebaran angin</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
+                    <span className="w-5 shrink-0 border-t-2 border-dashed border-orange-600" />
+                    <div>
+                      <p className="font-extrabold text-slate-900">Panah Arah Mata Angin</p>
+                      <p className="text-slate-600">Arah real-time bertiupnya abu vulkanik</p>
+                    </div>
+                  </div>
+                </>
+              )}
+
               <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
                 <span className="h-4 w-4 shrink-0 rounded-md bg-emerald-600" />
                 <div>
                   <p className="font-extrabold text-slate-900">Pin Posko Aman</p>
-                  <p className="text-slate-600">Titik kumpul aman di luar arah angin abu</p>
+                  <p className="text-slate-600">Titik kumpul aman di luar zona bahaya</p>
                 </div>
               </div>
 
@@ -644,26 +814,10 @@ export default function Peta() {
               </div>
 
               <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
-                <span className="h-4 w-4 shrink-0 rounded-sm border border-amber-700 bg-amber-400/50" />
-                <div>
-                  <p className="font-extrabold text-slate-900">Kerucut Sebaran Abu</p>
-                  <p className="text-slate-600">Area proyeksi arah tiupan abu vulkanik</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
                 <span className="h-4 w-4 shrink-0 rounded-full bg-rose-600" />
                 <div>
                   <p className="font-extrabold text-slate-900">Radar Keluarga</p>
                   <p className="text-slate-600">Titik rumah orang tua / anggota keluarga</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-xs">
-                <span className="h-4 w-4 shrink-0 rounded-full border border-sky-700 bg-sky-400/60" />
-                <div>
-                  <p className="font-extrabold text-slate-900">Lingkaran Gempa / Longsor</p>
-                  <p className="text-slate-600">Titik kejadian gempa BMKG & gerakan tanah</p>
                 </div>
               </div>
             </div>
@@ -685,17 +839,32 @@ export default function Peta() {
         </div>
 
         <aside className="min-w-0 space-y-4">
-          {/* WIND-AWARE EVACUATION ROUTING CARD */}
+          {/* MODE-AWARE IMPACT & EVACUATION PANEL */}
           {mapEvacPlan && (
             <div className="glass-card rounded-3xl border-2 border-emerald-300/80 p-5">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-950">
-                    <Wind className="h-3.5 w-3.5" />
-                    <span>Rute Anti-Abu Vulkanik</span>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                      mapViewMode === 'radius'
+                        ? 'bg-rose-100 text-rose-900'
+                        : 'bg-amber-100 text-amber-950'
+                    }`}
+                  >
+                    {mapViewMode === 'radius' ? (
+                      <>
+                        <CircleDot className="h-3.5 w-3.5" />
+                        <span>Jangkauan Bulat Terdampak</span>
+                      </>
+                    ) : (
+                      <>
+                        <Wind className="h-3.5 w-3.5" />
+                        <span>Arah Mata Angin Abu Real-Time</span>
+                      </>
+                    )}
                   </span>
                   <h2 className="mt-2 text-lg font-extrabold text-slate-900">
-                    Evakuasi G. {mapEvacPlan.volcanoName}
+                    G. {mapEvacPlan.volcanoName}
                   </h2>
                 </div>
                 <span className="rounded-xl bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
@@ -703,23 +872,76 @@ export default function Peta() {
                 </span>
               </div>
 
-              <div className="mt-3 rounded-2xl bg-slate-50 p-3 text-xs text-slate-700">
-                <p className="font-bold text-slate-900">
-                  Angin dari {mapEvacPlan.windFromLabel} ({mapEvacPlan.windSpeedKmh} km/jam)
-                </p>
-                <p className="mt-0.5">
-                  Kerucut sebaran abu bergerak menuju <b>{mapEvacPlan.plumeToLabel}</b> ({mapEvacPlan.plumeBearing}°).{' '}
-                  <span className="text-slate-500">({activeWind.source})</span>
-                </p>
-              </div>
-
-              {mapEvacPlan.userInAshCone && (
-                <div className="mt-3 flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold text-amber-950">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                  <span>
-                    Titik Anda berada di jalur tiupan angin abu! Pilih titik kumpul hijau yang melawan/menyamping arah angin.
-                  </span>
+              {mapViewMode === 'radius' ? (
+                <div className="mt-3 space-y-2 text-xs">
+                  <div className="grid grid-cols-3 gap-1.5 text-center">
+                    <div className="rounded-xl border border-rose-200 bg-rose-50/90 p-2">
+                      <p className="font-extrabold text-rose-900">{mapEvacPlan.dangerRadiusKm} km</p>
+                      <p className="text-[10px] font-bold text-rose-700">Inti Bahaya</p>
+                    </div>
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/90 p-2">
+                      <p className="font-extrabold text-amber-900">{mapEvacPlan.bufferRadiusKm} km</p>
+                      <p className="text-[10px] font-bold text-amber-700">Menengah</p>
+                    </div>
+                    <div className="rounded-xl border border-sky-200 bg-sky-50/90 p-2">
+                      <p className="font-extrabold text-sky-900">{mapEvacPlan.watchRadiusKm} km</p>
+                      <p className="text-[10px] font-bold text-sky-700">Pantauan Luas</p>
+                    </div>
+                  </div>
+                  <div
+                    className={`rounded-2xl border p-3 font-bold ${
+                      mapEvacPlan.userInDangerRadius
+                        ? 'border-rose-300 bg-rose-50 text-rose-950'
+                        : mapEvacPlan.userInBufferRadius
+                          ? 'border-amber-300 bg-amber-50 text-amber-950'
+                          : mapEvacPlan.userInWatchRadius
+                            ? 'border-sky-300 bg-sky-50 text-sky-950'
+                            : 'border-emerald-200 bg-emerald-50 text-emerald-950'
+                    }`}
+                  >
+                    {mapEvacPlan.userInDangerRadius
+                      ? `Titik berada DI DALAM radius bahaya inti (${mapEvacPlan.dangerRadiusKm} km). Segera menuju posko aman!`
+                      : mapEvacPlan.userInBufferRadius
+                        ? `Titik berada pada jangkauan terdampak menengah (≤${mapEvacPlan.bufferRadiusKm} km). Tetap siaga.`
+                        : mapEvacPlan.userInWatchRadius
+                          ? `Titik berada pada zona pantauan terdampak luas (≤${mapEvacPlan.watchRadiusKm} km).`
+                          : `Titik berada di luar jangkauan bulat terdampak utama (> ${mapEvacPlan.watchRadiusKm} km).`}
+                  </div>
                 </div>
+              ) : (
+                <>
+                  <div className="mt-3 rounded-2xl bg-slate-50 p-3 text-xs text-slate-700">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-bold text-slate-900">
+                        Angin dari {mapEvacPlan.windFromLabel} ({mapEvacPlan.windSpeedKmh} km/jam)
+                      </p>
+                      {demoMode === 'live' && (
+                        <button
+                          type="button"
+                          onClick={handleRefreshWindNow}
+                          disabled={windRefreshing}
+                          className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-extrabold text-sky-700 hover:underline disabled:opacity-50"
+                        >
+                          <RefreshCw className={`h-3 w-3 ${windRefreshing ? 'animate-spin' : ''}`} />
+                          <span>Live</span>
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-0.5">
+                      Abu vulkanik bergerak ke <b>{mapEvacPlan.plumeToLabel}</b> ({Math.round(mapEvacPlan.plumeBearing)}°) hingga ±{mapEvacPlan.ashLengthKm} km.{' '}
+                      <span className="text-slate-500">({activeWind.source})</span>
+                    </p>
+                  </div>
+
+                  {mapEvacPlan.userInAshCone && (
+                    <div className="mt-3 flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold text-amber-950">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                      <span>
+                        Titik Anda berada di jalur tiupan angin abu! Pilih titik kumpul hijau yang melawan/menyamping arah angin.
+                      </span>
+                    </div>
+                  )}
+                </>
               )}
 
               <div className="mt-3 space-y-2">
